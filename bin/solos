@@ -1,0 +1,23 @@
+#!/bin/sh
+# solos CLI 실행기. ~/.local/bin/solos 등에 링크해서 쓴다.
+# ssh 등 비대화형 셸에서는 PATH의 node가 구버전일 수 있어 nvm/Homebrew 쪽 Node 24+를 먼저 찾는다.
+SELF=$0
+while [ -L "$SELF" ]; do
+  TARGET=$(readlink "$SELF")
+  case "$TARGET" in
+    /*) SELF=$TARGET ;;
+    *) SELF=$(dirname "$SELF")/$TARGET ;;
+  esac
+done
+DIR=$(cd "$(dirname "$SELF")" && pwd)
+NODE=$(ls -d "$HOME"/.nvm/versions/node/v2[4-9]*/bin/node 2>/dev/null | tail -1)
+if [ -z "$NODE" ]; then
+  for CAND in /opt/homebrew/bin/node /usr/local/bin/node; do
+    if [ -x "$CAND" ]; then
+      NODE=$CAND
+      break
+    fi
+  done
+fi
+[ -n "$NODE" ] || NODE=$(command -v node)
+exec "$NODE" --no-warnings "$DIR/../cli/solos.ts" "$@"
