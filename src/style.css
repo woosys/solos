@@ -869,6 +869,89 @@ svg {
   background: var(--soft);
   font-size: 12.5px;
 }
+.area-manage {
+  display: grid;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  overflow: hidden;
+  background: #fff;
+}
+.area-manage-row,
+.area-edit-box {
+  padding: 9px 12px;
+}
+.area-manage-row + .area-manage-row,
+.area-manage-row + .area-edit-box,
+.area-edit-box + .area-manage-row {
+  border-top: 1px solid var(--line);
+}
+.area-manage-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.area-manage-row .dot,
+.area-edit-top .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+.area-manage-name {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 500;
+}
+.area-manage-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.area-edit-box {
+  display: grid;
+  gap: 8px;
+  background: var(--soft);
+}
+.area-edit-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.area-edit-top input {
+  flex: 1;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 14px;
+}
+.swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  transition: transform 0.12s;
+}
+.swatch:hover {
+  transform: scale(1.1);
+}
+.swatch.on {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px #33362f;
+}
+.area-add-form {
+  display: grid;
+  gap: 9px;
+  width: 100%;
+  padding-top: 4px;
+}
 
 /* 편집 창 */
 .modal-overlay {

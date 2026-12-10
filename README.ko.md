@@ -4,6 +4,32 @@
 
 [English](README.md) · [한국어](README.ko.md)
 
+## 미리보기
+
+<table>
+  <tr>
+    <td width="72%" valign="top">
+      <img src="docs/screenshots/today-desktop.png" alt="solos 오늘 대시보드" />
+      <br /><sub><b>오늘 화면</b> — 밀린 것 · 오늘 · 이번 주 · 다가오는 마감 · 확인할 것 · 받은함 배지</sub>
+    </td>
+    <td width="28%" valign="top">
+      <img src="docs/screenshots/terminal-mobile.png" alt="solos 모바일 tmux 터미널" />
+      <br /><sub><b>모바일 웹 tmux</b> — 실시간 에이전트 세션 + 터치 키 바</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <details>
+        <summary>더 많은 화면 보기 (캘린더 · 에이전트 받은함 · 카테고리 설정)</summary>
+        <br />
+        <p><img src="docs/screenshots/calendar-desktop.png" alt="solos 캘린더" /><br /><sub><b>주 단위 캘린더</b> — 여러 날 이어진 막대 &amp; 구글 캘린더 2-way 색 연동</sub></p>
+        <p><img src="docs/screenshots/inbox-desktop.png" alt="solos 받은함" /><br /><sub><b>에이전트 받은함</b> — <code>solos send</code>로 전달된 메시지와 첨부 파일</sub></p>
+        <p><img src="docs/screenshots/settings-desktop.png" alt="solos 카테고리 설정" /><br /><sub><b>카테고리 관리</b> — 설정 화면에서 이름·색(구글 11색)·순서 편집 및 추가/삭제</sub></p>
+      </details>
+    </td>
+  </tr>
+</table>
+
 ```text
   [휴대폰 PWA / PC 브라우저]            [AI 에이전트: Claude Code · Codex · Gemini]
       │  Tailscale Serve (비공개)                    │  solos CLI (로컬 API)
@@ -28,7 +54,7 @@
 
 1. **할 일 · 일정 · 신경 쓸 것 · 언젠가**
    - 오늘 대시보드(밀린 것 · 오늘 · 이번 주 · 다가오는 마감 · 확인할 때 된 것 · 분류 안 됨), 주 단위 캘린더, 카테고리별 프로젝트 필터, 30일 휴지통, 원클릭 SQLite 온라인 백업.
-   - 초기 카테고리는 `SOLOS_AREAS` 환경변수로 자유롭게 커스터마이징할 수 있습니다.
+   - **웹 설정 화면**에서 카테고리를 자유롭게 추가·이름/색(구글 11색) 편집·순서 변경·삭제할 수 있으며, `SOLOS_AREAS` 환경변수로 초기값을 지정할 수도 있습니다.
 2. **구글 캘린더 완전 양방향 동기화**
    - 5분 주기 `syncToken` 동기화 + 항목 변경 시 10초 뒤 즉시 반영.
    - 마감일이 있는 할 일은 종일 일정으로 동기화되며, 완료 시 제목 앞에 `✓ `가 붙습니다.
@@ -59,10 +85,17 @@
 - **`tmux`** (선택, 웹 터미널 기능에 필요)
 - **`tailscale`** (선택, 모바일 원격 PWA 접속에 필요)
 
-### 방법 A: 설치 스크립트 + 온보딩 마법사 (권장)
+### 방법 A: 1줄 설치 (Linux · macOS · WSL2)
 
 ```bash
-git clone https://github.com/<your-username>/solos.git
+curl -fsSL https://raw.githubusercontent.com/woosys/solos/main/scripts/install.sh | bash
+solos setup
+```
+
+### 방법 B: 직접 클론 후 설치
+
+```bash
+git clone https://github.com/woosys/solos.git
 cd solos
 ./scripts/install.sh
 solos setup
@@ -70,7 +103,7 @@ solos setup
 
 `solos setup`이 포트·데이터 폴더·Tailscale 소유자 계정·자동 실행 서비스 파일(`systemd` / `launchd`)을 한 번에 만들어 줍니다.
 
-### 방법 B: 로컬에서 바로 실행
+### 방법 C: 로컬에서 바로 실행
 
 ```bash
 npm ci

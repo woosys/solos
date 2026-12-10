@@ -3,10 +3,10 @@ set -euo pipefail
 
 # solos 1-line installer (Linux / macOS / Windows WSL2)
 # Usage:
+#   curl -fsSL https://raw.githubusercontent.com/woosys/solos/main/scripts/install.sh | bash
 #   ./scripts/install.sh
-#   SOLOS_REPO_URL=https://github.com/<you>/solos.git curl -fsSL <raw-url> | bash
 
-REPO_URL="${SOLOS_REPO_URL:-https://github.com/solos-dev/solos.git}"
+REPO_URL="${SOLOS_REPO_URL:-https://github.com/woosys/solos.git}"
 BRANCH="${SOLOS_BRANCH:-main}"
 BIN_DIR="${SOLOS_BIN_DIR:-$HOME/.local/bin}"
 RUN_SETUP=0

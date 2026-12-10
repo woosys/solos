@@ -1,6 +1,13 @@
 {
   "name": "solos",
   "version": "0.1.0",
+  "description": "Self-hosted, single-user personal AI OS — tasks, 2-way Google Calendar, agent inbox/push, and mobile web tmux terminals",
+  "license": "MIT",
+  "homepage": "https://github.com/woosys/solos#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/woosys/solos.git"
+  },
   "private": true,
   "type": "module",
   "bin": {

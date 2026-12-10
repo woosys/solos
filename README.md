@@ -8,6 +8,32 @@
 ![SQLite](https://img.shields.io/badge/database-SQLite%20(built--in)-003B57)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
+## Screenshots
+
+<table>
+  <tr>
+    <td width="72%" valign="top">
+      <img src="docs/screenshots/today-desktop.png" alt="solos Today Dashboard" />
+      <br /><sub><b>Today Dashboard</b> — overdue, today, this week, deadlines, watch items &amp; sidebar counts</sub>
+    </td>
+    <td width="28%" valign="top">
+      <img src="docs/screenshots/terminal-mobile.png" alt="solos Mobile tmux Terminal" />
+      <br /><sub><b>Mobile Web tmux</b> — live agent session + touch key bar</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <details>
+        <summary>More screenshots (Calendar, Agent Inbox, Category Settings)</summary>
+        <br />
+        <p><img src="docs/screenshots/calendar-desktop.png" alt="solos Calendar" /><br /><sub><b>Weekly Calendar</b> — multi-day bars &amp; 2-way Google Calendar colors</sub></p>
+        <p><img src="docs/screenshots/inbox-desktop.png" alt="solos Agent Inbox" /><br /><sub><b>Agent Inbox</b> — messages and file attachments sent via <code>solos send</code></sub></p>
+        <p><img src="docs/screenshots/settings-desktop.png" alt="solos Category Settings" /><br /><sub><b>Category Manager</b> — edit names, colors (11 Google Calendar swatches), and order in Settings</sub></p>
+      </details>
+    </td>
+  </tr>
+</table>
+
 ```text
   [Phone PWA / Desktop Browser]          [AI Agents: Claude Code · Codex · Gemini]
       │  Tailscale Serve (private)                    │  solos CLI (local API)
@@ -33,7 +59,7 @@
 1. **Life & Work Dashboard (`Today`, `Calendar`, `Categories`, `Watch`, `Someday`)**
    - Tasks with deadlines & priorities, timed/all-day events, periodic `watch` reminders (`next_check`), and `someday` backlog.
    - 30-day soft-delete trash, optimistic concurrency checks, and one-click online SQLite backup (`/api/backup`).
-   - Customizable initial categories via `SOLOS_AREAS`.
+   - Customizable categories directly in **Settings** (add, rename, recolor with 11 Google Calendar swatches, reorder, or delete) or via `SOLOS_AREAS`.
 2. **Two-way Google Calendar Sync**
    - Bidirectional sync using `syncToken` (every 5 minutes + 10s debounce on local edits).
    - Tasks with due dates sync as all-day events with `✓ ` completion toggling.
@@ -65,16 +91,23 @@
 - **`tmux`** (optional, required for the web terminal)
 - **`tailscale`** (optional, required for private mobile PWA access)
 
-### Option A: Clone & Install (Recommended)
+### Option A: 1-Line Install (Linux / macOS / WSL2)
 
 ```bash
-git clone https://github.com/<your-username>/solos.git
+curl -fsSL https://raw.githubusercontent.com/woosys/solos/main/scripts/install.sh | bash
+solos setup
+```
+
+### Option B: Clone & Install
+
+```bash
+git clone https://github.com/woosys/solos.git
 cd solos
 ./scripts/install.sh
 solos setup
 ```
 
-### Option B: Manual Run (Local Only)
+### Option C: Manual Run (Local Only)
 
 ```bash
 npm ci

@@ -270,6 +270,62 @@ test("지원 현황은 SOLOS_APPLICATIONS_DIR이 설정됐을 때만 읽기 전�
     delete process.env.SOLOS_APPLICATIONS_DIR;
   }
 });
+test("카테고리를 추가·수정·순서 변경·삭제할 수 있고, 삭제 시 연결 항목은 분류 안 됨으로 옮긴다", async () => {
+  const created = await call("/areas", "POST", {
+    name: "취미",
+    color: "#33B679",
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.data.name, "취미");
+  assert.equal(created.data.color, "#33B679");
+  assert.equal(created.data.gcal_color_id, "2");
+
+  // 중복 이름 및 예약어 id 거절
+  assert.equal(
+    (await call("/areas", "POST", { name: "취미" })).status,
+    409,
+  );
+  assert.equal(
+    (await call("/areas", "POST", { id: "none", name: "없음" })).status,
+    400,
+  );
+
+  // 수정
+  const updated = await call(`/areas/${created.data.id}`, "PATCH", {
+    name: "독서",
+    color: "#D50000",
+  });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.data.name, "독서");
+  assert.equal(updated.data.gcal_color_id, "11");
+
+  // 순서 변경 (방금 만든 카테고리를 맨 앞으로)
+  const beforeIds = (await call("/workspace")).data.areas.map((a) => a.id);
+  const reorderedIds = [
+    created.data.id,
+    ...beforeIds.filter((id) => id !== created.data.id),
+  ];
+  const reordered = await call("/areas/reorder", "POST", { ids: reorderedIds });
+  assert.equal(reordered.status, 200);
+  assert.equal(reordered.data[0].id, created.data.id);
+
+  // 연결된 프로젝트·할 일을 만든 뒤 카테고리 삭제 → 항목은 남고 area_id만 null
+  const proj = (
+    await call("/projects", "POST", { name: "책읽기", area_id: created.data.id })
+  ).data;
+  const item = (
+    await call("/tasks", "POST", {
+      title: "에세이 읽기",
+      area_id: created.data.id,
+      project_id: proj.id,
+    })
+  ).data;
+  assert.equal((await call(`/areas/${created.data.id}`, "DELETE")).status, 200);
+  const w = (await call("/workspace")).data;
+  assert.ok(!w.areas.some((a) => a.id === created.data.id));
+  assert.equal(w.tasks.find((t) => t.id === item.id).area_id, null);
+  assert.equal(w.projects.find((p) => p.id === proj.id).area_id, null);
+});
 after(async () => {
   await new Promise((resolve) => server.close(resolve));
   db.close();

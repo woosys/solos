@@ -1,15 +1,24 @@
 import { useEffect, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   Bell,
   BellOff,
   CalendarSync,
+  Check,
   Database,
   Download,
+  Pencil,
+  Plus,
   Send,
+  Tag,
+  Trash2,
+  X,
 } from "lucide-react";
 import { PageHead } from "../components";
 import { useApp } from "../context";
 import { api } from "../lib";
+import type { Area } from "../types";
 
 type Gcal = {
   connected: boolean;
@@ -391,6 +400,254 @@ function GoogleCalendar() {
   );
 }
 
+const AREA_PALETTE: { id: string; hex: string; label: string }[] = [
+  { id: "6", hex: "#F4511E", label: "귤" },
+  { id: "7", hex: "#039BE5", label: "공작" },
+  { id: "5", hex: "#F6BF26", label: "바나나" },
+  { id: "9", hex: "#3F51B5", label: "블루베리" },
+  { id: "3", hex: "#8E24AA", label: "포도" },
+  { id: "10", hex: "#0B8043", label: "바질" },
+  { id: "4", hex: "#E67C73", label: "연분홍" },
+  { id: "8", hex: "#616161", label: "흑연" },
+  { id: "1", hex: "#7986CB", label: "라벤더" },
+  { id: "2", hex: "#33B679", label: "세이지" },
+  { id: "11", hex: "#D50000", label: "토마토" },
+];
+
+function Categories() {
+  const { data, mutate } = useApp();
+  const [editing, setEditing] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editColor, setEditColor] = useState("#7986CB");
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
+  const [newColor, setNewColor] = useState(AREA_PALETTE[8].hex);
+  const [busy, setBusy] = useState(false);
+
+  const startEdit = (a: Area) => {
+    setEditing(a.id);
+    setEditName(a.name);
+    setEditColor(a.color.toUpperCase());
+    setConfirmDel(null);
+  };
+
+  const saveEdit = async (a: Area) => {
+    const trimmed = editName.trim();
+    if (!trimmed) return;
+    setBusy(true);
+    try {
+      await mutate(
+        `/areas/${a.id}`,
+        "PATCH",
+        { name: trimmed, color: editColor },
+        "카테고리를 고쳤어요.",
+      );
+      setEditing(null);
+    } catch {
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const move = async (idx: number, delta: number) => {
+    const target = idx + delta;
+    if (target < 0 || target >= data.areas.length) return;
+    const ids = data.areas.map((a) => a.id);
+    [ids[idx], ids[target]] = [ids[target], ids[idx]];
+    setBusy(true);
+    try {
+      await mutate("/areas/reorder", "POST", { ids }, "순서를 바꿨어요.");
+    } catch {
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (a: Area) => {
+    if (confirmDel !== a.id) return setConfirmDel(a.id);
+    setBusy(true);
+    try {
+      await mutate(
+        `/areas/${a.id}`,
+        "DELETE",
+        undefined,
+        "카테고리를 지웠어요. 항목은 분류 안 됨으로 옮겼어요.",
+      );
+      setConfirmDel(null);
+      if (editing === a.id) setEditing(null);
+    } catch {
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    setBusy(true);
+    try {
+      await mutate(
+        "/areas",
+        "POST",
+        { name: trimmed, color: newColor },
+        "카테고리를 추가했어요.",
+      );
+      setNewName("");
+    } catch {
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="panel settings">
+      <h2>
+        <Tag size={17} /> 카테고리
+      </h2>
+      <p>
+        이름·색·순서를 자유롭게 바꿀 수 있어요. 기본 11색을 고르면 구글 캘린더
+        색 라벨과 자동으로 연결돼요.
+      </p>
+      <div className="area-manage">
+        {data.areas.map((a, idx) =>
+          editing === a.id ? (
+            <div key={a.id} className="area-edit-box">
+              <div className="area-edit-top">
+                <i className="dot" style={{ background: editColor }} />
+                <input
+                  value={editName}
+                  maxLength={40}
+                  autoFocus
+                  onChange={(e) => setEditName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") saveEdit(a);
+                    if (e.key === "Escape") setEditing(null);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="button small primary"
+                  disabled={busy || !editName.trim()}
+                  onClick={() => saveEdit(a)}
+                >
+                  <Check size={14} /> 저장
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="취소"
+                  onClick={() => setEditing(null)}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+              <div className="swatch-row" role="radiogroup" aria-label="색 선택">
+                {AREA_PALETTE.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={
+                      "swatch" + (editColor === c.hex ? " on" : "")
+                    }
+                    style={{ background: c.hex }}
+                    title={c.label}
+                    aria-label={c.label}
+                    aria-checked={editColor === c.hex}
+                    role="radio"
+                    onClick={() => setEditColor(c.hex)}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div key={a.id} className="area-manage-row">
+              <i className="dot" style={{ background: a.color }} />
+              <span className="area-manage-name">{a.name}</span>
+              <div className="area-manage-actions">
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="위로 이동"
+                  disabled={busy || idx === 0}
+                  onClick={() => move(idx, -1)}
+                >
+                  <ArrowUp size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="아래로 이동"
+                  disabled={busy || idx === data.areas.length - 1}
+                  onClick={() => move(idx, 1)}
+                >
+                  <ArrowDown size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="편집"
+                  disabled={busy}
+                  onClick={() => startEdit(a)}
+                >
+                  <Pencil size={14} />
+                </button>
+                <button
+                  type="button"
+                  className={
+                    confirmDel === a.id
+                      ? "text-button danger"
+                      : "icon-button"
+                  }
+                  aria-label="지우기"
+                  disabled={busy}
+                  onClick={() => remove(a)}
+                >
+                  <Trash2 size={14} />
+                  {confirmDel === a.id && "정말 삭제"}
+                </button>
+              </div>
+            </div>
+          ),
+        )}
+      </div>
+      <form className="area-add-form" onSubmit={add}>
+        <div className="swatch-row" role="radiogroup" aria-label="새 카테고리 색">
+          {AREA_PALETTE.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={"swatch" + (newColor === c.hex ? " on" : "")}
+              style={{ background: c.hex }}
+              title={c.label}
+              aria-label={c.label}
+              aria-checked={newColor === c.hex}
+              role="radio"
+              onClick={() => setNewColor(c.hex)}
+            />
+          ))}
+        </div>
+        <div className="settings-row">
+          <input
+            value={newName}
+            maxLength={40}
+            placeholder="새 카테고리 이름"
+            aria-label="새 카테고리 이름"
+            onChange={(e) => setNewName(e.target.value)}
+          />
+          <button
+            type="submit"
+            className="button small primary"
+            disabled={busy || !newName.trim()}
+          >
+            <Plus size={14} /> 추가
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
 export function SettingsPage() {
   const { info } = useApp();
   return (
@@ -398,6 +655,7 @@ export function SettingsPage() {
       <PageHead title="설정" />
       <Notifications />
       <GoogleCalendar />
+      <Categories />
       <section className="panel settings">
         <h2>
           <Database size={17} /> 기준 저장소

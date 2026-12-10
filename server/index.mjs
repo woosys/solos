@@ -3,7 +3,16 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { backup } from "node:sqlite";
 import { unlink } from "node:fs/promises";
-import { db, dataDir, dbPath, uid, now, bootstrap, purgeTrash } from "./db.mjs";
+import {
+  db,
+  dataDir,
+  dbPath,
+  uid,
+  now,
+  bootstrap,
+  purgeTrash,
+  transaction,
+} from "./db.mjs";
 import { port } from "./config.mjs";
 import { applicationsEnabled, readApplications } from "./applications.mjs";
 import { originError, ownerError } from "./auth.mjs";
@@ -209,6 +218,70 @@ const colors = [
   "#9a819f",
   "#699b98",
 ];
+const GCAL_PALETTE = {
+  1: "#7986CB",
+  2: "#33B679",
+  3: "#8E24AA",
+  4: "#E67C73",
+  5: "#F6BF26",
+  6: "#F4511E",
+  7: "#039BE5",
+  8: "#616161",
+  9: "#3F51B5",
+  10: "#0B8043",
+  11: "#D50000",
+};
+const gcalIdForColor = (hex) => {
+  const up = String(hex || "").toUpperCase();
+  return (
+    Object.entries(GCAL_PALETTE).find(([, c]) => c.toUpperCase() === up)?.[0] ||
+    null
+  );
+};
+function areaStyle(b, fallback = { color: "#7986CB", gcal_color_id: "1" }) {
+  let gcal = fallback.gcal_color_id;
+  if ("gcal_color_id" in b) {
+    if (b.gcal_color_id == null || b.gcal_color_id === "") gcal = null;
+    else if (/^(?:[1-9]|10|11)$/.test(String(b.gcal_color_id)))
+      gcal = String(b.gcal_color_id);
+    else throw error("구글 캘린더 색 번호를 확인해 주세요.");
+  }
+  let color = fallback.color;
+  if ("color" in b && b.color != null) {
+    if (typeof b.color !== "string" || !/^#[a-fA-F0-9]{6}$/.test(b.color))
+      throw error("색상은 #RRGGBB 형식이어야 합니다.");
+    color = b.color.toUpperCase();
+    if (!("gcal_color_id" in b)) gcal = gcalIdForColor(color);
+  } else if ("gcal_color_id" in b && gcal) {
+    color = GCAL_PALETTE[gcal];
+  }
+  return { color, gcal_color_id: gcal };
+}
+function makeAreaId(name, requested) {
+  if (requested != null && requested !== "") {
+    if (
+      typeof requested !== "string" ||
+      !/^[a-z0-9_-]{1,32}$/i.test(requested) ||
+      requested.toLowerCase() === "none"
+    )
+      throw error("카테고리 id는 영문·숫자·-·_로 32자까지예요.");
+    if (db.prepare("SELECT 1 FROM areas WHERE id=?").get(requested))
+      throw error("이미 사용 중인 카테고리 id예요.", 409);
+    return requested;
+  }
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 24);
+  if (slug && slug !== "none" && !db.prepare("SELECT 1 FROM areas WHERE id=?").get(slug))
+    return slug;
+  for (let i = 0; i < 10; i++) {
+    const id = `area-${uid().slice(0, 6)}`;
+    if (!db.prepare("SELECT 1 FROM areas WHERE id=?").get(id)) return id;
+  }
+  return `area-${uid().slice(0, 12)}`;
+}
 app.get("/api/health", (req, res) => res.json({ ok: true }));
 app.get("/api/info", (req, res) =>
   res.json({
@@ -254,6 +327,66 @@ app.get("/api/workspace", (req, res) =>
   }),
 );
 app.get("/api/applications", (req, res) => res.json(readApplications()));
+app.post("/api/areas", (req, res) => {
+  const b = req.body || {};
+  const name = txt(b.name, 40);
+  if (db.prepare("SELECT 1 FROM areas WHERE name=?").get(name))
+    throw error("이미 같은 이름의 카테고리가 있어요.", 409);
+  const id = makeAreaId(name, b.id);
+  const { color, gcal_color_id } = areaStyle(b);
+  const sort =
+    (db.prepare("SELECT COALESCE(MAX(sort), 0) AS m FROM areas").get().m || 0) +
+    1;
+  db.prepare(
+    "INSERT INTO areas(id,name,sort,color,gcal_color_id) VALUES(?,?,?,?,?)",
+  ).run(id, name, sort, color, gcal_color_id);
+  res.status(201).json(row("areas", id));
+});
+app.post("/api/areas/reorder", (req, res) => {
+  const ids = req.body?.ids;
+  const existing = db
+    .prepare("SELECT id FROM areas ORDER BY sort")
+    .all()
+    .map((r) => r.id);
+  if (
+    !Array.isArray(ids) ||
+    ids.length !== existing.length ||
+    new Set(ids).size !== existing.length ||
+    ids.some((id) => !existing.includes(id))
+  )
+    throw error("카테고리 순서 목록이 올바르지 않아요.");
+  transaction(() => {
+    const up = db.prepare("UPDATE areas SET sort=? WHERE id=?");
+    ids.forEach((id, i) => up.run(i + 1, id));
+  });
+  res.json(db.prepare("SELECT * FROM areas ORDER BY sort").all());
+});
+app.patch("/api/areas/:id", (req, res) => {
+  const old = row("areas", req.params.id);
+  const b = req.body || {};
+  const name = "name" in b ? txt(b.name, 40) : old.name;
+  if (
+    name !== old.name &&
+    db.prepare("SELECT 1 FROM areas WHERE name=? AND id!=?").get(name, old.id)
+  )
+    throw error("이미 같은 이름의 카테고리가 있어요.", 409);
+  const { color, gcal_color_id } = areaStyle(b, old);
+  const sort =
+    "sort" in b && Number.isInteger(b.sort) && b.sort > 0 ? b.sort : old.sort;
+  db.prepare(
+    "UPDATE areas SET name=?,sort=?,color=?,gcal_color_id=? WHERE id=?",
+  ).run(name, sort, color, gcal_color_id, old.id);
+  res.json(row("areas", old.id));
+});
+app.delete("/api/areas/:id", (req, res) => {
+  const old = row("areas", req.params.id);
+  transaction(() => {
+    db.prepare("UPDATE tasks SET area_id=NULL WHERE area_id=?").run(old.id);
+    db.prepare("UPDATE projects SET area_id=NULL WHERE area_id=?").run(old.id);
+    db.prepare("DELETE FROM areas WHERE id=?").run(old.id);
+  });
+  res.json({ ok: true });
+});
 app.post("/api/projects", (req, res) => {
   const b = req.body,
     id = uid(),
