@@ -75,6 +75,7 @@ export function formatEnvFile({
   port = DEFAULT_PORT,
   dataDir,
   configDir,
+  lang = "",
   ownerLogin = "",
   publicUrl = "",
   gcalCalendarId = "",
@@ -86,6 +87,7 @@ export function formatEnvFile({
     envLine("SOLOS_DATA_DIR", dataDir),
     envLine("SOLOS_CONFIG_DIR", configDir),
   ];
+  if (lang) lines.push(envLine("SOLOS_LANG", lang));
   if (ownerLogin) lines.push(envLine("SOLOS_OWNER_LOGIN", ownerLogin));
   else lines.push("# SOLOS_OWNER_LOGIN=you@example.com");
   if (publicUrl) lines.push(envLine("SOLOS_PUBLIC_URL", publicUrl));
@@ -208,6 +210,7 @@ export function writeSetupFiles({
   configDir,
   dataDir,
   port = DEFAULT_PORT,
+  lang = "",
   ownerLogin = "",
   publicUrl = "",
   tailscalePort = 8444,
@@ -219,7 +222,11 @@ export function writeSetupFiles({
 }) {
   const cleanPort = Number(port);
   if (!Number.isInteger(cleanPort) || cleanPort < 1 || cleanPort > 65535)
-    throw new Error(`포트 번호가 올바르지 않아요: ${port}`);
+    throw new Error(
+      lang === "en"
+        ? `Invalid port number: ${port}`
+        : `포트 번호가 올바르지 않아요: ${port}`,
+    );
   const absConfig = resolve(expandHome(configDir));
   const absData = resolve(expandHome(dataDir));
   const absApp = resolve(expandHome(appDir));
@@ -233,6 +240,7 @@ export function writeSetupFiles({
       port: cleanPort,
       dataDir: absData,
       configDir: absConfig,
+      lang,
       ownerLogin,
       publicUrl,
     }),
@@ -278,6 +286,7 @@ export function writeSetupFiles({
             PORT: String(cleanPort),
             SOLOS_DATA_DIR: absData,
             SOLOS_CONFIG_DIR: absConfig,
+            ...(lang ? { SOLOS_LANG: lang } : {}),
             ...(ownerLogin ? { SOLOS_OWNER_LOGIN: ownerLogin } : {}),
             ...(publicUrl ? { SOLOS_PUBLIC_URL: publicUrl } : {}),
           },
@@ -316,7 +325,9 @@ export async function runDoctor({
   serverUrl,
   configDirPath,
   envFilePath,
+  lang = "ko",
 }) {
+  const en = lang === "en";
   const env = detectEnvironment();
   const hasEnv = existsSync(envFilePath);
   const parsedEnv = hasEnv ? parseEnv(readFileSync(envFilePath, "utf8")) : {};
@@ -324,42 +335,60 @@ export async function runDoctor({
     {
       name: "node",
       ok: env.nodeMajor >= 24,
-      detail: `v${env.nodeVersion}${env.nodeMajor >= 24 ? "" : " (Node.js 24+ 필요)"}`,
+      detail: `v${env.nodeVersion}${env.nodeMajor >= 24 ? "" : en ? " (Node.js 24+ required)" : " (Node.js 24+ 필요)"}`,
     },
     {
       name: "tmux",
       ok: Boolean(env.tmuxPath),
       optional: true,
-      detail: env.tmuxPath || "미설치 (웹 터미널 기능에 필요)",
+      detail:
+        env.tmuxPath ||
+        (en
+          ? "not installed (needed for web terminal)"
+          : "미설치 (웹 터미널 기능에 필요)"),
     },
     {
       name: "tailscale",
       ok: Boolean(env.tailscalePath),
       optional: true,
-      detail: env.tailscalePath || "미설치 (모바일 원격 접속에 필요)",
+      detail:
+        env.tailscalePath ||
+        (en
+          ? "not installed (needed for private mobile access)"
+          : "미설치 (모바일 원격 접속에 필요)"),
     },
     {
       name: "config",
       ok: hasEnv,
       optional: true,
       detail: hasEnv
-        ? `${envFilePath}${parsedEnv.SOLOS_OWNER_LOGIN ? ` (owner: ${parsedEnv.SOLOS_OWNER_LOGIN})` : " (로컬 전용)"}`
-        : `${envFilePath} 없음 (solos setup 으로 생성 가능)`,
+        ? `${envFilePath}${parsedEnv.SOLOS_OWNER_LOGIN ? ` (owner: ${parsedEnv.SOLOS_OWNER_LOGIN})` : en ? " (local only)" : " (로컬 전용)"}`
+        : en
+          ? `${envFilePath} missing (run solos setup)`
+          : `${envFilePath} 없음 (solos setup 으로 생성 가능)`,
     },
     {
       name: "gcal",
       ok: existsSync(join(configDirPath, "google-token.json")),
       optional: true,
       detail: existsSync(join(configDirPath, "google-token.json"))
-        ? "Google OAuth 토큰 연결됨"
+        ? en
+          ? "Google OAuth token connected"
+          : "Google OAuth 토큰 연결됨"
         : existsSync(join(configDirPath, "google-client.json"))
-          ? "google-client.json 있음 (웹 설정에서 연결 필요)"
-          : "미설정 (선택 기능)",
+          ? en
+            ? "google-client.json found (connect in web Settings)"
+            : "google-client.json 있음 (웹 설정에서 연결 필요)"
+          : en
+            ? "not configured (optional)"
+            : "미설정 (선택 기능)",
     },
   ];
 
   let serverOk = false;
-  let serverDetail = `${serverUrl} 응답 없음`;
+  let serverDetail = en
+    ? `${serverUrl} not reachable`
+    : `${serverUrl} 응답 없음`;
   try {
     const r = await fetch(`${serverUrl}/api/info`, {
       signal: AbortSignal.timeout(2000),
@@ -367,7 +396,9 @@ export async function runDoctor({
     if (r.ok) {
       const info = await r.json();
       serverOk = true;
-      serverDetail = `${serverUrl} 실행 중 (DB: ${info.dbPath})`;
+      serverDetail = en
+        ? `${serverUrl} running (DB: ${info.dbPath})`
+        : `${serverUrl} 실행 중 (DB: ${info.dbPath})`;
     } else {
       serverDetail = `${serverUrl} HTTP ${r.status}`;
     }

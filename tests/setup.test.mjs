@@ -142,12 +142,12 @@ test("writeSetupFiles는 Linux systemd · macOS launchd 서비스 파일을 올�
 });
 
 test("CLI init-agent · setup --non-interactive · doctor는 서버 없이도 동작한다", async () => {
-  const ko = await runCmd(process.execPath, [
-    "--no-warnings",
-    cliPath,
-    "init-agent",
-  ]);
+  const ko = await runCmd(
+    process.execPath,
+    ["--no-warnings", cliPath, "init-agent", "--ko"],
+  );
   assert.equal(ko.code, 0, ko.err);
+  assert.match(ko.out, /개인 OS/);
   assert.match(ko.out, /solos notify/);
   assert.match(ko.out, /solos send/);
   assert.match(ko.out, /solos files/);
@@ -169,6 +169,7 @@ test("CLI init-agent · setup --non-interactive · doctor는 서버 없이도 �
     cliPath,
     "setup",
     "--non-interactive",
+    "--en",
     "--config-dir",
     cfgDir,
     "--data-dir",
@@ -183,11 +184,12 @@ test("CLI init-agent · setup --non-interactive · doctor는 서버 없이도 �
   const res = JSON.parse(setup.out);
   assert.equal(res.port, 8799);
   assert.ok(existsSync(res.envPath));
+  assert.match(readFileSync(res.envPath, "utf8"), /^SOLOS_LANG=en$/m);
 
   // doctor against closed port reports server ok=false cleanly as JSON
   const doc = await runCmd(
     process.execPath,
-    ["--no-warnings", cliPath, "doctor", "--json"],
+    ["--no-warnings", cliPath, "doctor", "--en", "--json"],
     {
       SOLOS_CONFIG_DIR: cfgDir,
       SOLOS_URL: "http://127.0.0.1:1",
@@ -198,6 +200,10 @@ test("CLI init-agent · setup --non-interactive · doctor는 서버 없이도 �
   assert.equal(report.checks.find((c) => c.name === "node").ok, true);
   assert.equal(report.checks.find((c) => c.name === "config").ok, true);
   assert.equal(report.checks.find((c) => c.name === "server").ok, false);
+  assert.match(
+    report.checks.find((c) => c.name === "server").detail,
+    /not reachable/,
+  );
 });
 
 test("install.sh --skip-build 와 uninstall.sh가 격리 환경에서 CLI 링크를 생성·제거하고 데이터를 보존한다", async () => {

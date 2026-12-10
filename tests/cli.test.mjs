@@ -19,7 +19,17 @@ const solos = (...args) =>
     execFile(
       process.execPath,
       ["--no-warnings", cli, ...args],
-      { env: { ...process.env, SOLOS_URL: url } },
+      { env: { ...process.env, SOLOS_URL: url, SOLOS_LANG: "ko" } },
+      (err, stdout, stderr) =>
+        resolve({ code: err ? err.code : 0, out: stdout, err: stderr }),
+    ),
+  );
+const solosEn = (...args) =>
+  new Promise((resolve) =>
+    execFile(
+      process.execPath,
+      ["--no-warnings", cli, ...args],
+      { env: { ...process.env, SOLOS_URL: url, SOLOS_LANG: "en" } },
       (err, stdout, stderr) =>
         resolve({ code: err ? err.code : 0, out: stdout, err: stderr }),
     ),
@@ -289,6 +299,26 @@ test("sync: 켜져 있지 않으면 구글을 부르지 않고 이유를 말한�
   const r = await solos("sync");
   assert.equal(r.code, 1);
   assert.match(r.err, /연결돼 있지 않아요|꺼져 있어요/);
+});
+
+test("English CLI (SOLOS_LANG=en / --en): help·add·ls·errors output in English", async () => {
+  const help = await solosEn("help");
+  assert.equal(help.code, 0, help.err);
+  assert.match(help.out, /self-hosted personal AI OS/);
+
+  const added = await solosEn("add", "English CLI task", "-c", "project", "--due", "today");
+  assert.equal(added.code, 0, added.err);
+  assert.match(added.out, /^Added\n/);
+  assert.match(added.out, /Due Today/);
+
+  const ls = await solosEn("ls");
+  assert.equal(ls.code, 0, ls.err);
+  assert.match(ls.out, /Today/);
+  assert.match(ls.out, /English CLI task/);
+
+  const bad = await solosEn("frobnicate");
+  assert.equal(bad.code, 1);
+  assert.match(bad.err, /Unknown command/);
 });
 
 after(async () => {

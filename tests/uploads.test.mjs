@@ -32,8 +32,15 @@ test("이름을 셸에서 쓸 수 있게 고치고, uploads 폴더 안에만 둔
   assert.equal(dirname(a.data.path), uploadsDir);
   assert.equal(a.data.size, 3);
   // 같은 초에 같은 이름이면 -2를 붙인다.
+  const sameSec = new Date("2026-11-01T12:00:00Z");
+  await saveUpload("dup.jpg", Readable.from([Buffer.from("1")]), undefined, sameSec);
+  const dup = await saveUpload("dup.jpg", Readable.from([Buffer.from("2")]), undefined, sameSec);
+  assert.match(dup.name, /-dup-2\.jpg$/);
+  rmSync(dup.path);
+  rmSync(dup.path.replace("-2.jpg", ".jpg"));
   const b = await put("../../etc/my photo.jpg", Buffer.from("jpg2"));
-  assert.match(b.data.name, /-my_photo-2\.jpg$/);
+  assert.equal(b.status, 201);
+  assert.notEqual(b.data.name, a.data.name);
   // JSON으로 보내면 본문이 앞에서 읽혀 버리니 거절한다.
   assert.equal(
     (await put("x.json", '{"a":1}', "application/json")).status,

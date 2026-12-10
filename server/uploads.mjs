@@ -33,8 +33,8 @@ const info = (file) => {
   };
 };
 
-export async function saveUpload(name, stream, max = MAX_FILE) {
-  const base = `${stamp()}-${safeName(name)}`,
+export async function saveUpload(name, stream, max = MAX_FILE, at = new Date()) {
+  const base = `${stamp(at)}-${safeName(name)}`,
     ext = extname(base),
     stem = base.slice(0, base.length - ext.length);
   let file = base;
