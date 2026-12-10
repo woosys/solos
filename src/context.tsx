@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { Dict, Lang } from "./i18n";
 import type {
   Area,
   Item,
@@ -12,6 +13,10 @@ export type App = {
   data: Workspace;
   info: ServerInfo;
   today: string;
+  lang: Lang;
+  setLang: (lang: Lang) => void;
+  t: Dict;
+  areaName: (area: Area | undefined | null) => string;
   area: (id: string | null) => Area | undefined;
   color: (t: Item) => string; // 구글 캘린더와 같은 색
   project: (id: string | null) => Project | undefined;

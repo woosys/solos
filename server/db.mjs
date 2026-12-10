@@ -22,9 +22,26 @@ export const defaultAreas = [
   ["life", "생활", "#616161", "8"],
 ];
 
+export const defaultAreasEn = [
+  ["career", "Career", "#F4511E", "6"],
+  ["research", "Research", "#039BE5", "7"],
+  ["school", "School", "#F6BF26", "5"],
+  ["study", "Study", "#3F51B5", "9"],
+  ["project", "Projects", "#8E24AA", "3"],
+  ["money", "Finance", "#0B8043", "10"],
+  ["health", "Health", "#E67C73", "4"],
+  ["life", "Life", "#616161", "8"],
+];
+
 // 환경변수 SOLOS_AREAS(JSON 문자열 또는 JSON 파일 경로)로 초기 카테고리를 바꿀 수 있다.
-export function loadInitialAreas(raw = process.env.SOLOS_AREAS) {
-  if (!raw?.trim()) return defaultAreas;
+export function loadInitialAreas(
+  raw = process.env.SOLOS_AREAS,
+  lang = process.env.SOLOS_LANG || "ko",
+) {
+  if (!raw?.trim())
+    return String(lang).toLowerCase().startsWith("en")
+      ? defaultAreasEn
+      : defaultAreas;
   const trimmed = raw.trim();
   const expanded = expandHome(trimmed);
   const src =

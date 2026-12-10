@@ -37,19 +37,18 @@ export function TermPage({ name }: { name?: string }) {
   return name ? <TermView name={name} key={name} /> : <TermList />;
 }
 
-function ago(iso: string) {
-  const m = Math.floor((Date.now() - Date.parse(iso)) / 60000);
-  if (m < 1) return "방금";
-  if (m < 60) return `${m}분 전`;
-  if (m < 1440) return `${Math.floor(m / 60)}시간 전`;
-  return `${Math.floor(m / 1440)}일 전`;
-}
-
 function TermList() {
-  const { go } = useApp();
+  const { go, t } = useApp();
   const [list, setList] = useState<Session[] | null>(null),
     [error, setError] = useState(""),
     [name, setName] = useState("");
+  const ago = (iso: string) => {
+    const m = Math.floor((Date.now() - Date.parse(iso)) / 60000);
+    if (m < 1) return t.agoJustNow;
+    if (m < 60) return t.agoMin(m);
+    if (m < 1440) return t.agoHour(Math.floor(m / 60));
+    return t.agoDay(Math.floor(m / 1440));
+  };
   const load = () =>
     api("/term/sessions").then(
       (l) => {
@@ -60,8 +59,8 @@ function TermList() {
     );
   useEffect(() => {
     load();
-    const t = setInterval(load, 10000);
-    return () => clearInterval(t);
+    const timer = setInterval(load, 10000);
+    return () => clearInterval(timer);
   }, []);
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,22 +73,22 @@ function TermList() {
   };
   return (
     <>
-      <PageHead title="터미널" sub="호스트의 tmux 세션. 눌러서 붙어요." />
+      <PageHead title={t.terminal} sub={t.termSub} />
       {error && <div className="error-banner">{error}</div>}
       <form className="term-new" onSubmit={create}>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="새 세션 이름"
+          placeholder={t.newSessionPlaceholder}
           autoCapitalize="off"
           autoCorrect="off"
         />
         <button className="button" disabled={!name.trim()}>
-          만들기
+          {t.create}
         </button>
       </form>
       {list && !list.length && (
-        <Empty icon={SquareTerminal} title="tmux 세션이 없어요" />
+        <Empty icon={SquareTerminal} title={t.noSessions} />
       )}
       {!!list?.length && (
         <div className="panel term-list">
@@ -98,7 +97,7 @@ function TermList() {
               <SquareTerminal size={16} />
               <strong>{s.name}</strong>
               {s.attached > 0 && (
-                <span className="count">연결 {s.attached}</span>
+                <span className="count">{t.attachedCount(s.attached)}</span>
               )}
               <time>{ago(s.activity)}</time>
               <ChevronRight size={16} />
@@ -106,13 +105,14 @@ function TermList() {
           ))}
         </div>
       )}
-      <Uploads />
+      <Uploads ago={ago} />
     </>
   );
 }
 
 // 폰에서 올린 파일. 에이전트는 solos files나 경로로 읽는다.
-function Uploads() {
+function Uploads({ ago }: { ago: (iso: string) => string }) {
+  const { t } = useApp();
   const [list, setList] = useState<Upload[] | null>(null),
     [msg, setMsg] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -124,7 +124,7 @@ function Uploads() {
     if (!files?.length) return;
     try {
       await uploadAll([...files], setMsg);
-      setMsg("올렸어요.");
+      setMsg(t.uploaded);
     } catch (e) {
       setMsg((e as Error).message);
     }
@@ -134,13 +134,13 @@ function Uploads() {
   const copy = async (f: Upload) => {
     try {
       await navigator.clipboard.writeText(f.path);
-      setMsg("경로를 복사했어요.");
+      setMsg(t.pathCopied);
     } catch {
       setMsg(f.path);
     }
   };
   const remove = async (f: Upload) => {
-    if (!confirm(`${f.name}을 지울까요?`)) return;
+    if (!confirm(t.confirmDeleteFile(f.name))) return;
     await api("/uploads/" + encodeURIComponent(f.name), "DELETE").catch((e) =>
       setMsg(e.message),
     );
@@ -149,11 +149,11 @@ function Uploads() {
   return (
     <section className="section uploads">
       <header>
-        <h2>올린 파일</h2>
+        <h2>{t.uploadsTitle}</h2>
         {!!list?.length && <span className="count">{list.length}</span>}
         <button className="text-button" onClick={() => input.current?.click()}>
           <Paperclip size={14} />
-          올리기
+          {t.uploadBtn}
         </button>
       </header>
       <input
@@ -164,12 +164,7 @@ function Uploads() {
         onChange={(e) => pick(e.target.files)}
       />
       {msg && <p className="uploads-note">{msg}</p>}
-      {list && !list.length && (
-        <p className="uploads-note">
-          폰에서 올린 사진·파일이 여기 모여요. 터미널의 📎로 올리면 경로가
-          입력줄에 바로 들어가요.
-        </p>
-      )}
+      {list && !list.length && <p className="uploads-note">{t.uploadsEmpty}</p>}
       {!!list?.length && (
         <div className="rows">
           {list.map((f) => (
@@ -187,14 +182,14 @@ function Uploads() {
               </small>
               <button
                 className="icon-button"
-                aria-label="경로 복사"
+                aria-label={t.copyPath}
                 onClick={() => copy(f)}
               >
                 <Copy size={15} />
               </button>
               <button
                 className="icon-button"
-                aria-label="지우기"
+                aria-label={t.delete}
                 onClick={() => remove(f)}
               >
                 <Trash2 size={15} />
@@ -225,16 +220,9 @@ const FONT_KEY = "solos.termFont";
 const JOIN_KEY = "solos.copyJoin";
 type Shot = { text: string; cols: number; app: string; row: string | null };
 type State = "connecting" | "open" | "retry" | "detached" | "gone";
-const LABEL: Record<State, string> = {
-  connecting: "연결 중",
-  open: "연결됨",
-  retry: "다시 연결 중",
-  detached: "떨어짐",
-  gone: "세션이 끝났어요",
-};
 
 function TermView({ name }: { name: string }) {
-  const { go } = useApp();
+  const { go, t } = useApp();
   const box = useRef<HTMLDivElement>(null),
     ime = useRef<HTMLTextAreaElement>(null),
     resetIme = useRef<() => void>(() => {}),
@@ -534,37 +522,37 @@ function TermView({ name }: { name: string }) {
   // 붙여넣기 버튼. 아이폰은 한 번 더 "붙여넣기"를 눌러 허락받는다.
   // 글자 크기 A−·A+. 기기마다 기억한다. 줄 길이가 바뀌면 tmux에도 알린다(onResize).
   const zoom = (d: number) => {
-    const t = termRef.current;
-    if (!t) return;
-    const n = Math.min(20, Math.max(9, (t.options.fontSize || 12) + d));
-    t.options.fontSize = n;
+    const term = termRef.current;
+    if (!term) return;
+    const n = Math.min(20, Math.max(9, (term.options.fontSize || 12) + d));
+    term.options.fontSize = n;
     fitRef.current?.fit();
     localStorage.setItem(FONT_KEY, String(n));
-    setNote(`글자 ${n} · 한 줄 ${t.cols}자`);
+    setNote(t.fontNote(n, term.cols));
     setTimeout(() => setNote(""), 1500);
   };
   const pasteClip = async () => {
     try {
-      const t = await navigator.clipboard.readText();
-      if (!t) return;
+      const clip = await navigator.clipboard.readText();
+      if (!clip) return;
       resetIme.current();
-      termRef.current?.paste(t);
+      termRef.current?.paste(clip);
     } catch {
-      setNote("붙여넣지 못했어요.");
+      setNote(t.pasteFailed);
       setTimeout(() => setNote(""), 4000);
     }
   };
   const key = (k: string | ((t: Terminal) => string)) => {
-    const t = termRef.current;
+    const term = termRef.current;
     resetIme.current();
-    if (t) send(typeof k === "string" ? k : k(t));
+    if (term) send(typeof k === "string" ? k : k(term));
   };
   return (
     <div className="term-view">
       <header className="term-head">
         <button
           className="icon-button"
-          aria-label="세션 목록"
+          aria-label={t.sessionList}
           onClick={() => go("/term")}
         >
           <ArrowLeft size={20} />
@@ -573,12 +561,12 @@ function TermView({ name }: { name: string }) {
         {note ? (
           <span className="term-state">{note}</span>
         ) : (
-          <span className={"term-state " + state}>{LABEL[state]}</span>
+          <span className={"term-state " + state}>{t.termStates[state]}</span>
         )}
         {state !== "open" && state !== "connecting" && state !== "gone" && (
           <button
             className="icon-button"
-            aria-label="다시 붙기"
+            aria-label={t.reattach}
             onClick={() => connectRef.current()}
           >
             <RotateCw size={18} />
@@ -589,7 +577,7 @@ function TermView({ name }: { name: string }) {
       <textarea
         className="term-ime"
         ref={ime}
-        aria-label="터미널에 바로 입력"
+        aria-label={t.termInputAria}
         autoCapitalize="off"
         autoCorrect="off"
         autoComplete="off"
@@ -605,28 +593,28 @@ function TermView({ name }: { name: string }) {
       />
       <div className="term-keys">
         <button
-          aria-label="파일 올리기"
+          aria-label={t.attachFile}
           onPointerDown={(e) => e.preventDefault()}
           onClick={() => fileIn.current?.click()}
         >
           <Paperclip size={15} />
         </button>
         <button
-          aria-label="붙여넣기"
+          aria-label={t.paste}
           onPointerDown={(e) => e.preventDefault()}
           onClick={pasteClip}
         >
           <ClipboardPaste size={15} />
         </button>
         <button
-          aria-label="글자 작게"
+          aria-label={t.fontSmaller}
           onPointerDown={(e) => e.preventDefault()}
           onClick={() => zoom(-1)}
         >
           A−
         </button>
         <button
-          aria-label="글자 크게"
+          aria-label={t.fontLarger}
           onPointerDown={(e) => e.preventDefault()}
           onClick={() => zoom(1)}
         >
@@ -649,6 +637,7 @@ function TermView({ name }: { name: string }) {
 
 // 터미널 글자를 일반 글자로 보여 준다. 꾹 눌러 드래그하면 아이폰 기본 선택·복사가 된다.
 function CopyView({ shot, onClose }: { shot: Shot; onClose: () => void }) {
+  const { t } = useApp();
   const [join, setJoin] = useState(() => {
     try {
       return localStorage.getItem(JOIN_KEY) !== "0";
@@ -678,17 +667,21 @@ function CopyView({ shot, onClose }: { shot: Shot; onClose: () => void }) {
   return (
     <div className="copy-view">
       <header className="term-head">
-        <button className="icon-button" aria-label="닫기" onClick={onClose}>
+        <button
+          className="icon-button"
+          aria-label={t.close}
+          onClick={onClose}
+        >
           <X size={20} />
         </button>
-        <strong>복사</strong>
-        <span className="term-state">꾹 눌러 드래그</span>
+        <strong>{t.copyTitle}</strong>
+        <span className="term-state">{t.copyHint}</span>
         <button
           className={"copy-join" + (join ? " on" : "")}
           aria-pressed={join}
           onClick={toggle}
         >
-          줄 잇기
+          {t.copyJoin}
         </button>
       </header>
       <pre className="copy-text" ref={body}>

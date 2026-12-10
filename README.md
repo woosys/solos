@@ -13,11 +13,11 @@
 <table>
   <tr>
     <td width="72%" valign="top">
-      <img src="docs/screenshots/today-desktop.png" alt="solos Today Dashboard" />
+      <img src="docs/screenshots/en/today-desktop.png" alt="solos Today Dashboard" />
       <br /><sub><b>Today Dashboard</b> — overdue, today, this week, deadlines, watch items &amp; sidebar counts</sub>
     </td>
     <td width="28%" valign="top">
-      <img src="docs/screenshots/terminal-mobile.png" alt="solos Mobile tmux Terminal" />
+      <img src="docs/screenshots/en/terminal-mobile.png" alt="solos Mobile tmux Terminal" />
       <br /><sub><b>Mobile Web tmux</b> — live agent session + touch key bar</sub>
     </td>
   </tr>
@@ -26,9 +26,9 @@
       <details>
         <summary>More screenshots (Calendar, Agent Inbox, Category Settings)</summary>
         <br />
-        <p><img src="docs/screenshots/calendar-desktop.png" alt="solos Calendar" /><br /><sub><b>Weekly Calendar</b> — multi-day bars &amp; 2-way Google Calendar colors</sub></p>
-        <p><img src="docs/screenshots/inbox-desktop.png" alt="solos Agent Inbox" /><br /><sub><b>Agent Inbox</b> — messages and file attachments sent via <code>solos send</code></sub></p>
-        <p><img src="docs/screenshots/settings-desktop.png" alt="solos Category Settings" /><br /><sub><b>Category Manager</b> — edit names, colors (11 Google Calendar swatches), and order in Settings</sub></p>
+        <p><img src="docs/screenshots/en/calendar-desktop.png" alt="solos Calendar" /><br /><sub><b>Weekly Calendar</b> — multi-day bars &amp; 2-way Google Calendar colors</sub></p>
+        <p><img src="docs/screenshots/en/inbox-desktop.png" alt="solos Agent Inbox" /><br /><sub><b>Agent Inbox</b> — messages and file attachments sent via <code>solos send</code></sub></p>
+        <p><img src="docs/screenshots/en/settings-desktop.png" alt="solos Category Settings" /><br /><sub><b>Category Manager</b> — edit names, colors (11 Google Calendar swatches), and order in Settings</sub></p>
       </details>
     </td>
   </tr>
@@ -60,6 +60,7 @@
    - Tasks with deadlines & priorities, timed/all-day events, periodic `watch` reminders (`next_check`), and `someday` backlog.
    - 30-day soft-delete trash, optimistic concurrency checks, and one-click online SQLite backup (`/api/backup`).
    - Customizable categories directly in **Settings** (add, rename, recolor with 11 Google Calendar swatches, reorder, or delete) or via `SOLOS_AREAS`.
+   - Built-in **English / Korean** UI with automatic browser locale detection and a quick switcher in Settings.
 2. **Two-way Google Calendar Sync**
    - Bidirectional sync using `syncToken` (every 5 minutes + 10s debounce on local edits).
    - Tasks with due dates sync as all-day events with `✓ ` completion toggling.
@@ -181,6 +182,7 @@ See [`.env.example`](.env.example). Settings are read from environment variables
 | `SOLOS_OWNER_LOGIN` | *(none)* | Required Tailscale `Tailscale-User-Login` header for remote access |
 | `SOLOS_PUBLIC_URL` | `https://localhost` | HTTPS origin used as Web Push VAPID subject |
 | `SOLOS_URL` | `http://127.0.0.1:<PORT>` | Override server URL for the `solos` CLI |
+| `SOLOS_LANG` | `ko` | Default language for initial DB categories (`en` or `ko`); web UI auto-detects browser locale |
 | `SOLOS_AREAS` | *(8 default areas)* | JSON array or path to JSON file defining initial categories |
 | `SOLOS_GCAL_CALENDAR_ID` | `primary` | Target Google Calendar ID |
 | `SOLOS_GCAL_LABEL` | *(none)* | Optional label shown next to Google Calendar in Settings |

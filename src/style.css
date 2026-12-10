@@ -952,6 +952,10 @@ svg {
   width: 100%;
   padding-top: 4px;
 }
+.lang-switch {
+  grid-template-columns: repeat(2, 1fr);
+  width: 220px;
+}
 
 /* 편집 창 */
 .modal-overlay {

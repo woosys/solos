@@ -1,3 +1,4 @@
+import type { Lang } from "./i18n.ts";
 import type { Item, Kind } from "./types";
 
 export async function api(path: string, method = "GET", body?: unknown) {
@@ -22,17 +23,36 @@ export const addDays = (k: string, n: number) => {
 };
 export const daysBetween = (a: string, b: string) =>
   Math.round((keyDate(b).getTime() - keyDate(a).getTime()) / 86400000);
-const WEEK = "일월화수목금토";
-export const md = (k: string) => {
+const WEEK_KO = "일월화수목금토";
+const WEEK_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH_EN = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+export const md = (k: string, lang: Lang = "ko") => {
   const d = keyDate(k);
-  return `${d.getMonth() + 1}/${d.getDate()} (${WEEK[d.getDay()]})`;
+  return lang === "en"
+    ? `${MONTH_EN[d.getMonth()]} ${d.getDate()} (${WEEK_EN[d.getDay()]})`
+    : `${d.getMonth() + 1}/${d.getDate()} (${WEEK_KO[d.getDay()]})`;
 };
-export const longDate = (k: string) => {
+export const longDate = (k: string, lang: Lang = "ko") => {
   const d = keyDate(k);
-  return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEK[d.getDay()]})`;
+  return lang === "en"
+    ? `${WEEK_EN[d.getDay()]}, ${MONTH_EN[d.getMonth()]} ${d.getDate()}`
+    : `${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEK_KO[d.getDay()]})`;
 };
 export const hm = (iso: string) =>
-  new Date(iso).toLocaleTimeString("ko-KR", {
+  new Date(iso).toLocaleTimeString("en-GB", {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
@@ -45,6 +65,15 @@ export const KINDS: { id: Kind; name: string }[] = [
   { id: "watch", name: "신경 쓸 것" },
   { id: "someday", name: "언젠가" },
 ];
+export const kindsFor = (lang: Lang = "ko"): { id: Kind; name: string }[] =>
+  lang === "en"
+    ? [
+        { id: "task", name: "Task" },
+        { id: "event", name: "Event" },
+        { id: "watch", name: "Watch" },
+        { id: "someday", name: "Someday" },
+      ]
+    : KINDS;
 
 // 일정이 걸쳐 있는 날짜 범위 [시작, 끝] (끝 포함).
 export function span(t: Item): [string, string] | null {
@@ -98,26 +127,44 @@ export const byDate = (a: Item, b: Item) =>
   P[a.priority] - P[b.priority] ||
   b.created_at.localeCompare(a.created_at);
 
-function rel(k: string, today: string) {
+function rel(k: string, today: string, lang: Lang = "ko") {
   const n = daysBetween(today, k);
-  return n === 0 ? "오늘" : n === 1 ? "내일" : n === -1 ? "어제" : md(k);
+  if (lang === "en")
+    return n === 0
+      ? "Today"
+      : n === 1
+        ? "Tomorrow"
+        : n === -1
+          ? "Yesterday"
+          : md(k, "en");
+  return n === 0 ? "오늘" : n === 1 ? "내일" : n === -1 ? "어제" : md(k, "ko");
 }
 // 목록 한 줄에 보여줄 날짜 설명.
 export function when(
   t: Item,
   today: string,
+  lang: Lang = "ko",
 ): { text: string; tone?: string } | null {
   if (t.kind === "task") {
     if (t.due_date) {
       const n = daysBetween(today, t.due_date);
-      if (isOpen(t) && n < 0) return { text: `${-n}일 지남`, tone: "late" };
+      if (isOpen(t) && n < 0)
+        return {
+          text: lang === "en" ? `${-n}d overdue` : `${-n}일 지남`,
+          tone: "late",
+        };
       return {
-        text: `${rel(t.due_date, today)} 마감`,
+        text:
+          lang === "en"
+            ? `Due ${rel(t.due_date, today, "en")}`
+            : `${rel(t.due_date, today, "ko")} 마감`,
         tone: isOpen(t) && n <= 2 ? "soon" : undefined,
       };
     }
     if (t.start_at)
-      return { text: `${rel(localKey(t.start_at), today)} ${hm(t.start_at)}` };
+      return {
+        text: `${rel(localKey(t.start_at), today, lang)} ${hm(t.start_at)}`,
+      };
     return null;
   }
   if (t.kind === "event") {
@@ -125,19 +172,24 @@ export function when(
       return {
         text:
           t.end_date && t.end_date !== t.start_date
-            ? `${rel(t.start_date, today)} ~ ${rel(t.end_date, today)}`
-            : rel(t.start_date, today),
+            ? `${rel(t.start_date, today, lang)} ~ ${rel(t.end_date, today, lang)}`
+            : rel(t.start_date, today, lang),
       };
     if (t.start_at)
       return {
-        text: `${rel(localKey(t.start_at), today)} ${hm(t.start_at)}${t.end_at ? "–" + hm(t.end_at) : ""}`,
+        text: `${rel(localKey(t.start_at), today, lang)} ${hm(t.start_at)}${t.end_at ? "–" + hm(t.end_at) : ""}`,
       };
     return null;
   }
   if (t.kind === "watch" && t.next_check)
     return t.next_check <= today
-      ? { text: "확인할 때 됨", tone: "soon" }
-      : { text: `${rel(t.next_check, today)} 확인` };
+      ? { text: lang === "en" ? "Check due" : "확인할 때 됨", tone: "soon" }
+      : {
+          text:
+            lang === "en"
+              ? `Check ${rel(t.next_check, today, "en")}`
+              : `${rel(t.next_check, today, "ko")} 확인`,
+        };
   return null;
 }
 
@@ -148,27 +200,32 @@ export type TodaySection = {
   items: Item[];
 };
 // 오늘 화면의 섹션. 웹과 CLI가 같이 쓴다.
-export function todaySections(tasks: Item[], today: string): TodaySection[] {
+export function todaySections(
+  tasks: Item[],
+  today: string,
+  lang: Lang = "ko",
+): TodaySection[] {
   const live = tasks.filter((t) => t.kind === "event" || isOpen(t));
   const tomorrow = addDays(today, 1),
     weekEnd = addDays(today, 6);
   const first = (t: Item) => firstIn(t, tomorrow, weekEnd)!;
+  const en = lang === "en";
   return [
     {
       id: "overdue",
-      title: "밀린 것",
+      title: en ? "Overdue" : "밀린 것",
       icon: "⚠",
       items: live.filter((t) => isOverdue(t, today)).sort(byDate),
     },
     {
       id: "today",
-      title: "오늘",
+      title: en ? "Today" : "오늘",
       icon: "📌",
       items: live.filter((t) => occursOn(t, today)).sort(byDate),
     },
     {
       id: "week",
-      title: "이번 주",
+      title: en ? "This Week" : "이번 주",
       icon: "📆",
       items: live
         .filter((t) => !occursOn(t, today) && firstIn(t, tomorrow, weekEnd))
@@ -176,7 +233,7 @@ export function todaySections(tasks: Item[], today: string): TodaySection[] {
     },
     {
       id: "deadlines",
-      title: "다가오는 마감 (2주)",
+      title: en ? "Upcoming Deadlines (2w)" : "다가오는 마감 (2주)",
       icon: "🔔",
       items: live
         .filter(
@@ -190,7 +247,7 @@ export function todaySections(tasks: Item[], today: string): TodaySection[] {
     },
     {
       id: "watch",
-      title: "확인할 때 된 것",
+      title: en ? "Due for Review" : "확인할 때 된 것",
       icon: "👀",
       items: live
         .filter(
@@ -200,7 +257,7 @@ export function todaySections(tasks: Item[], today: string): TodaySection[] {
     },
     {
       id: "unsorted",
-      title: "분류 안 됨",
+      title: en ? "Uncategorized" : "분류 안 됨",
       icon: "❔",
       items: live
         .filter(

@@ -23,6 +23,7 @@ export function ModalFrame({
   children: ReactNode;
   close: () => void;
 }) {
+  const { t } = useApp();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement;
@@ -70,7 +71,7 @@ export function ModalFrame({
       >
         <header>
           <h2>{title}</h2>
-          <button className="icon-button" aria-label="닫기" onClick={close}>
+          <button className="icon-button" aria-label={t.close} onClick={close}>
             <X size={20} />
           </button>
         </header>
@@ -129,12 +130,12 @@ export function Section({
 }
 
 export function AreaTag({ id }: { id: string | null }) {
-  const { area } = useApp();
+  const { area, areaName } = useApp();
   const a = area(id);
   return (
     <span className="area-tag">
       <i style={{ background: a?.color || "var(--none)" }} />
-      {a?.name || "분류 안 됨"}
+      {areaName(a)}
     </span>
   );
 }
@@ -148,8 +149,8 @@ export function ItemRow({
   showArea?: boolean;
   extra?: ReactNode;
 }) {
-  const { today, project, open, mutate, color: colorOf } = useApp();
-  const w = when(t, today),
+  const { today, lang, t: ui, project, open, mutate, color: colorOf } = useApp();
+  const w = when(t, today, lang),
     p = project(t.project_id),
     color = colorOf(t);
   const checkable = t.kind === "task" || t.kind === "someday";
@@ -159,7 +160,7 @@ export function ItemRow({
         <button
           className="check"
           style={{ borderColor: color }}
-          aria-label={t.status === "done" ? "완료 취소" : "완료로 표시"}
+          aria-label={t.status === "done" ? ui.markUndone : ui.markDone}
           onClick={() =>
             mutate(
               "/tasks/" + t.id,
@@ -168,7 +169,7 @@ export function ItemRow({
                 status: t.status === "done" ? "todo" : "done",
                 _updated_at: t.updated_at,
               },
-              t.status === "done" ? "다시 할 일로 옮겼어요." : "완료!",
+              t.status === "done" ? ui.reopened : ui.completed,
             ).catch(() => {})
           }
         >
@@ -193,7 +194,7 @@ export function ItemRow({
           <span className="item-meta">
             {showArea && <AreaTag id={t.area_id} />}
             {p && <span>{p.name}</span>}
-            {t.status === "doing" && <span className="doing">진행 중</span>}
+            {t.status === "doing" && <span className="doing">{ui.inProgress}</span>}
             {t.links.length > 0 && (
               <span>
                 <Link2 size={11} />
@@ -212,14 +213,15 @@ export function ItemRow({
 export function QuickAdd({
   area,
   kind = "task",
-  placeholder = "할 일 추가 — Enter",
+  placeholder,
 }: {
   area?: string | null;
   kind?: Kind;
   placeholder?: string;
 }) {
-  const { mutate } = useApp();
+  const { mutate, t } = useApp();
   const [value, setValue] = useState("");
+  const ph = placeholder ?? t.quickAddTask;
   return (
     <form
       className="quick-add"
@@ -231,7 +233,7 @@ export function QuickAdd({
             "/tasks",
             "POST",
             { title: value.trim(), area_id: area || null, kind },
-            "추가했어요.",
+            t.added,
           );
           setValue("");
         } catch {}
@@ -242,8 +244,8 @@ export function QuickAdd({
         value={value}
         maxLength={300}
         onChange={(e) => setValue(e.target.value)}
-        placeholder={placeholder}
-        aria-label={placeholder}
+        placeholder={ph}
+        aria-label={ph}
       />
     </form>
   );

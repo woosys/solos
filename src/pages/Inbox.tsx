@@ -32,7 +32,7 @@ function Linked({ text }: { text: string }) {
 }
 
 export function InboxPage({ id }: { id?: string }) {
-  const { data, today, reload, mutate } = useApp();
+  const { data, today, lang, t, reload, mutate } = useApp();
   const [list, setList] = useState<Message[] | null>(null),
     [open, setOpen] = useState<string | null>(id || null),
     [error, setError] = useState("");
@@ -58,22 +58,17 @@ export function InboxPage({ id }: { id?: string }) {
   }, [open, list]);
   const when = (iso: string) => {
     const k = dateKey(new Date(iso));
-    return (k === today ? "" : md(k) + " ") + hm(iso);
+    return (k === today ? "" : md(k, lang) + " ") + hm(iso);
   };
   const remove = async (m: Message) => {
-    if (!confirm(`"${m.title}"을 지울까요? 파일도 같이 지워져요.`)) return;
-    await mutate(`/messages/${m.id}`, "DELETE", undefined, "지웠어요.");
+    if (!confirm(t.confirmDeleteMsg(m.title))) return;
+    await mutate(`/messages/${m.id}`, "DELETE", undefined, t.deleted);
   };
   return (
     <>
-      <PageHead
-        title="받은함"
-        sub="에이전트가 보낸 메시지와 파일. solos send로 들어와요."
-      />
+      <PageHead title={t.inbox} sub={t.inboxSub} />
       {error && <div className="error-banner">{error}</div>}
-      {list && !list.length && (
-        <Empty icon={Inbox} title="받은 메시지가 없어요" />
-      )}
+      {list && !list.length && <Empty icon={Inbox} title={t.inboxEmpty} />}
       {!!list?.length && (
         <div className="panel inbox">
           {list.map((m) => {
@@ -134,7 +129,7 @@ export function InboxPage({ id }: { id?: string }) {
                             <a
                               className="icon-button"
                               href={fileUrl(f.id) + "?download=1"}
-                              aria-label={f.name + " 내려받기"}
+                              aria-label={t.downloadFile(f.name)}
                             >
                               <Download size={15} />
                             </a>
@@ -148,7 +143,7 @@ export function InboxPage({ id }: { id?: string }) {
                         onClick={() => remove(m)}
                       >
                         <Trash2 size={14} />
-                        지우기
+                        {t.delete}
                       </button>
                     </div>
                   </div>

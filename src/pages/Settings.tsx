@@ -8,6 +8,7 @@ import {
   Check,
   Database,
   Download,
+  Globe,
   Pencil,
   Plus,
   Send,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { PageHead } from "../components";
 import { useApp } from "../context";
+import { AREA_PALETTE } from "../i18n";
 import { api } from "../lib";
 import type { Area } from "../types";
 
@@ -47,11 +49,6 @@ type Dry = {
   samples: { title: string; start: string; colorId: string | null }[];
   removals: { title: string }[];
 };
-const SKIP: Record<string, string> = {
-  recurring: "반복 일정",
-  old: "1년 넘은 일정",
-  special: "Gmail 자동 일정 등",
-};
 
 type Push = { morning: string; devices: number; key: string };
 const toKey = (b64: string) => {
@@ -68,8 +65,40 @@ const supported =
   "Notification" in window;
 const ios = /iPhone|iPad/.test(navigator.userAgent);
 
+function Language() {
+  const { lang, setLang, t } = useApp();
+  return (
+    <section className="panel settings">
+      <h2>
+        <Globe size={17} /> {t.langTitle}
+      </h2>
+      <p>{t.langDesc}</p>
+      <div className="segmented lang-switch" role="radiogroup" aria-label={t.langTitle}>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={lang === "ko"}
+          className={lang === "ko" ? "on" : ""}
+          onClick={() => setLang("ko")}
+        >
+          한국어
+        </button>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={lang === "en"}
+          className={lang === "en" ? "on" : ""}
+          onClick={() => setLang("en")}
+        >
+          English
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function Notifications() {
-  const { mutate } = useApp();
+  const { mutate, t } = useApp();
   const [push, setPush] = useState<Push | null>(null),
     [sub, setSub] = useState<PushSubscription | null>(null),
     [morning, setMorning] = useState(""),
@@ -99,7 +128,7 @@ function Notifications() {
   const on = () =>
     run(async () => {
       if ((await Notification.requestPermission()) !== "granted")
-        throw new Error("알림 권한이 꺼져 있어요. 기기 설정에서 켜 주세요.");
+        throw new Error(t.notifDenied);
       const reg = await navigator.serviceWorker.ready;
       const s = await reg.pushManager.subscribe({
         userVisibleOnly: true,
@@ -107,7 +136,7 @@ function Notifications() {
       });
       setPush(await api("/push/subscribe", "POST", s.toJSON()));
       setSub(s);
-      setMsg("이 기기에서 알림을 받아요.");
+      setMsg(t.notifEnabled);
     });
   const off = () =>
     run(async () => {
@@ -117,28 +146,22 @@ function Notifications() {
         await api("/push/unsubscribe", "POST", { endpoint: sub.endpoint }),
       );
       setSub(null);
-      setMsg("이 기기 알림을 껐어요.");
+      setMsg(t.notifDisabled);
     });
   return (
     <section className="panel settings">
       <h2>
-        <Bell size={17} /> 알림
+        <Bell size={17} /> {t.notifTitle}
       </h2>
-      <p>
-        아침에 오늘 요약(밀린 것·오늘 할 일·일정·확인할 것)과 1주 뒤 마감을 한
-        번에 보내요. 등록된 기기 {push?.devices ?? "…"}대.
-      </p>
+      <p>{t.notifDesc(push?.devices ?? "…")}</p>
       {!supported ? (
-        <p className="subtle">
-          {ios
-            ? "아이폰은 사파리 공유 → 홈 화면에 추가한 solos 앱에서 켤 수 있어요."
-            : "이 브라우저는 웹 푸시를 지원하지 않아요."}
-        </p>
+        <p className="subtle">{ios ? t.notifIosHint : t.notifUnsupported}</p>
       ) : (
         <div className="settings-row">
           {sub ? (
             <button className="button" disabled={busy} onClick={off}>
-              <BellOff size={15} />이 기기 알림 끄기
+              <BellOff size={15} />
+              {t.notifTurnOff}
             </button>
           ) : (
             <button
@@ -146,7 +169,8 @@ function Notifications() {
               disabled={busy || !push}
               onClick={on}
             >
-              <Bell size={15} />이 기기 알림 켜기
+              <Bell size={15} />
+              {t.notifTurnOn}
             </button>
           )}
           <button
@@ -155,12 +179,12 @@ function Notifications() {
             onClick={() =>
               run(async () => {
                 const r = await api("/push/test", "POST");
-                setMsg(`시험 알림을 ${r.sent}대에 보냈어요.`);
+                setMsg(t.notifTestSent(r.sent));
               })
             }
           >
             <Send size={15} />
-            시험 알림
+            {t.notifTest}
           </button>
         </div>
       )}
@@ -168,13 +192,13 @@ function Notifications() {
         className="settings-row"
         onSubmit={(e) => {
           e.preventDefault();
-          mutate("/push", "PATCH", { morning }, "아침 알림 시각을 바꿨어요.")
+          mutate("/push", "PATCH", { morning }, t.morningSaved)
             .then(setPush)
             .catch(() => {});
         }}
       >
         <label>
-          아침 알림 시각{" "}
+          {t.morningTime}{" "}
           <input
             type="time"
             value={morning}
@@ -186,7 +210,7 @@ function Notifications() {
           className="button small"
           disabled={!push || morning === push.morning}
         >
-          저장
+          {t.save}
         </button>
       </form>
       {msg && <p className="subtle">{msg}</p>}
@@ -195,7 +219,7 @@ function Notifications() {
 }
 
 function GoogleCalendar() {
-  const { data, info, mutate } = useApp();
+  const { data, info, lang, t, areaName, mutate } = useApp();
   const [st, setSt] = useState<Gcal | null>(null),
     [dry, setDry] = useState<Dry | null>(null),
     [busy, setBusy] = useState(false),
@@ -217,31 +241,28 @@ function GoogleCalendar() {
       setBusy(false);
     }
   };
-  const area = (c: string) =>
-    data.areas.find((a) => a.gcal_color_id === c)?.name;
+  const area = (c: string) => {
+    const found = data.areas.find((a) => a.gcal_color_id === c);
+    return found ? areaName(found) : undefined;
+  };
   const syncNow = (confirm?: string) =>
     run(async () =>
       setSt(
-        await mutate("/gcal/sync", "POST", { confirm }, "캘린더와 맞췄어요."),
+        await mutate("/gcal/sync", "POST", { confirm }, t.gcalSyncedToast),
       ),
     );
   if (!st) return null;
   return (
     <section className="panel settings">
       <h2>
-        <CalendarSync size={17} /> 구글 캘린더
+        <CalendarSync size={17} /> {t.gcalTitle}
         {st.calendarLabel ? ` (${st.calendarLabel})` : ""}
       </h2>
-      <p>
-        날짜가 있는 일정·할 일을 양쪽에서 같이 고치고 지워요. 5분마다 맞추고,
-        solos에서 바꾸면 10초 뒤 바로 보내요.
-      </p>
+      <p>{t.gcalDesc}</p>
       {!st.connected ? (
         <>
           <p className="subtle">
-            {local
-              ? "구글 로그인 후 이 컴퓨터(127.0.0.1)로 돌아와서 연결돼요."
-              : `연결은 서버 PC의 브라우저에서 http://127.0.0.1:${info.port} 로 열어서 해 주세요.`}
+            {local ? t.gcalLocalHint : t.gcalRemoteHint(info.port)}
           </p>
           <div className="settings-row">
             <button
@@ -254,29 +275,28 @@ function GoogleCalendar() {
                 )
               }
             >
-              구글 계정 연결
+              {t.gcalConnect}
             </button>
           </div>
         </>
       ) : (
         <>
           <p className="subtle">
-            {st.enabled ? "켜짐" : "연결됨 · 꺼짐"}
+            {st.enabled ? t.gcalOn : t.gcalConnectedOff}
             {st.last &&
-              ` · 마지막 ${new Date(st.last.at).toLocaleString("ko-KR")}${st.last.error ? ` · 오류: ${st.last.error}` : ""}`}
+              ` · ${t.gcalLast} ${new Date(st.last.at).toLocaleString(lang === "en" ? "en-US" : "ko-KR")}${st.last.error ? ` · ${t.gcalError}: ${st.last.error}` : ""}`}
           </p>
           {st.pending && (
             <div className="warn-box">
               <strong>
-                {st.pending.side === "pull" ? "구글 캘린더에서" : "solos에서"}{" "}
-                {st.pending.items.length}개가 한 번에 지워져서 멈췄어요.
+                {t.gcalPausedTitle(st.pending.side, st.pending.items.length)}
               </strong>
               <ul>
                 {st.pending.items.slice(0, 10).map((x, i) => (
                   <li key={i}>{x.title}</li>
                 ))}
                 {st.pending.items.length > 10 && (
-                  <li>…외 {st.pending.items.length - 10}개</li>
+                  <li>{t.gcalMoreItems(st.pending.items.length - 10)}</li>
                 )}
               </ul>
               <div className="settings-row">
@@ -285,14 +305,14 @@ function GoogleCalendar() {
                   disabled={busy}
                   onClick={() => syncNow("reject")}
                 >
-                  지우지 않고 되살리기
+                  {t.gcalReject}
                 </button>
                 <button
                   className="button primary"
                   disabled={busy}
                   onClick={() => syncNow("accept")}
                 >
-                  지우기 진행
+                  {t.gcalAccept}
                 </button>
               </div>
             </div>
@@ -306,16 +326,14 @@ function GoogleCalendar() {
                   run(async () => setDry(await api("/gcal/dry-run", "POST")))
                 }
               >
-                시험 실행 (읽기만)
+                {t.gcalDryRun}
               </button>
             )}
             {!st.enabled ? (
               <button
                 className="button primary"
                 disabled={busy || !dry}
-                title={
-                  dry ? "" : "먼저 시험 실행으로 바뀔 내용을 확인해 주세요."
-                }
+                title={dry ? "" : t.gcalEnableHint}
                 onClick={() =>
                   run(async () => {
                     await api("/gcal/enable", "POST", { on: true });
@@ -324,14 +342,14 @@ function GoogleCalendar() {
                         "/gcal/sync",
                         "POST",
                         {},
-                        "캘린더 동기화를 켰어요.",
+                        t.gcalEnabledToast,
                       ),
                     );
                     setDry(null);
                   })
                 }
               >
-                동기화 켜기
+                {t.gcalEnable}
               </button>
             ) : (
               <>
@@ -340,7 +358,7 @@ function GoogleCalendar() {
                   disabled={busy}
                   onClick={() => syncNow()}
                 >
-                  지금 맞추기
+                  {t.gcalSyncNow}
                 </button>
                 <button
                   className="button"
@@ -351,7 +369,7 @@ function GoogleCalendar() {
                     )
                   }
                 >
-                  끄기
+                  {t.gcalTurnOff}
                 </button>
               </>
             )}
@@ -359,28 +377,31 @@ function GoogleCalendar() {
           {dry && (
             <div className="dry">
               <p>
-                구글 일정 {dry.events}개 중{" "}
-                <b>{dry.pull.create}개를 solos로 가져와요</b>
-                {dry.pull.update ? `, ${dry.pull.update}개 고침` : ""}
-                {dry.pull.remove ? `, ${dry.pull.remove}개 지움` : ""}. solos →
-                구글: 만들기 {dry.push.insert} · 고치기 {dry.push.patch} ·
-                지우기 {dry.push.remove}.
+                {t.gcalDrySummary(
+                  dry.events,
+                  dry.pull.create,
+                  dry.pull.update,
+                  dry.pull.remove,
+                  dry.push.insert,
+                  dry.push.patch,
+                  dry.push.remove,
+                )}
               </p>
               {Object.keys(dry.pull.skipped).length > 0 && (
                 <p className="subtle">
-                  건너뜀:{" "}
+                  {t.gcalSkipped}:{" "}
                   {Object.entries(dry.pull.skipped)
-                    .map(([k, n]) => `${SKIP[k] || k} ${n}`)
+                    .map(([k, n]) => `${t.gcalSkipMap[k] || k} ${n}`)
                     .join(" · ")}{" "}
-                  ({st.since} 이후 일정만)
+                  {t.gcalSince(st.since)}
                 </p>
               )}
               <p className="subtle">
-                색별:{" "}
+                {t.gcalByColor}:{" "}
                 {Object.entries(dry.colors)
                   .map(
                     ([c, n]) =>
-                      `${c === "없음" ? "색 없음(분류 안 됨)" : area(c) || "색 " + c} ${n}`,
+                      `${c === "없음" ? t.gcalNoColor : area(c) || t.gcalColorN(c)} ${n}`,
                   )
                   .join(" · ")}
               </p>
@@ -400,22 +421,8 @@ function GoogleCalendar() {
   );
 }
 
-const AREA_PALETTE: { id: string; hex: string; label: string }[] = [
-  { id: "6", hex: "#F4511E", label: "귤" },
-  { id: "7", hex: "#039BE5", label: "공작" },
-  { id: "5", hex: "#F6BF26", label: "바나나" },
-  { id: "9", hex: "#3F51B5", label: "블루베리" },
-  { id: "3", hex: "#8E24AA", label: "포도" },
-  { id: "10", hex: "#0B8043", label: "바질" },
-  { id: "4", hex: "#E67C73", label: "연분홍" },
-  { id: "8", hex: "#616161", label: "흑연" },
-  { id: "1", hex: "#7986CB", label: "라벤더" },
-  { id: "2", hex: "#33B679", label: "세이지" },
-  { id: "11", hex: "#D50000", label: "토마토" },
-];
-
 function Categories() {
-  const { data, mutate } = useApp();
+  const { data, lang, t, areaName, mutate } = useApp();
   const [editing, setEditing] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editColor, setEditColor] = useState("#7986CB");
@@ -426,7 +433,7 @@ function Categories() {
 
   const startEdit = (a: Area) => {
     setEditing(a.id);
-    setEditName(a.name);
+    setEditName(areaName(a));
     setEditColor(a.color.toUpperCase());
     setConfirmDel(null);
   };
@@ -440,7 +447,7 @@ function Categories() {
         `/areas/${a.id}`,
         "PATCH",
         { name: trimmed, color: editColor },
-        "카테고리를 고쳤어요.",
+        t.catSaved,
       );
       setEditing(null);
     } catch {
@@ -456,7 +463,7 @@ function Categories() {
     [ids[idx], ids[target]] = [ids[target], ids[idx]];
     setBusy(true);
     try {
-      await mutate("/areas/reorder", "POST", { ids }, "순서를 바꿨어요.");
+      await mutate("/areas/reorder", "POST", { ids }, t.catReordered);
     } catch {
     } finally {
       setBusy(false);
@@ -467,12 +474,7 @@ function Categories() {
     if (confirmDel !== a.id) return setConfirmDel(a.id);
     setBusy(true);
     try {
-      await mutate(
-        `/areas/${a.id}`,
-        "DELETE",
-        undefined,
-        "카테고리를 지웠어요. 항목은 분류 안 됨으로 옮겼어요.",
-      );
+      await mutate(`/areas/${a.id}`, "DELETE", undefined, t.catDeleted);
       setConfirmDel(null);
       if (editing === a.id) setEditing(null);
     } catch {
@@ -491,7 +493,7 @@ function Categories() {
         "/areas",
         "POST",
         { name: trimmed, color: newColor },
-        "카테고리를 추가했어요.",
+        t.catAdded,
       );
       setNewName("");
     } catch {
@@ -503,12 +505,9 @@ function Categories() {
   return (
     <section className="panel settings">
       <h2>
-        <Tag size={17} /> 카테고리
+        <Tag size={17} /> {t.categories}
       </h2>
-      <p>
-        이름·색·순서를 자유롭게 바꿀 수 있어요. 기본 11색을 고르면 구글 캘린더
-        색 라벨과 자동으로 연결돼요.
-      </p>
+      <p>{t.catDesc}</p>
       <div className="area-manage">
         {data.areas.map((a, idx) =>
           editing === a.id ? (
@@ -531,28 +530,30 @@ function Categories() {
                   disabled={busy || !editName.trim()}
                   onClick={() => saveEdit(a)}
                 >
-                  <Check size={14} /> 저장
+                  <Check size={14} /> {t.save}
                 </button>
                 <button
                   type="button"
                   className="icon-button"
-                  aria-label="취소"
+                  aria-label={t.cancel}
                   onClick={() => setEditing(null)}
                 >
                   <X size={15} />
                 </button>
               </div>
-              <div className="swatch-row" role="radiogroup" aria-label="색 선택">
+              <div
+                className="swatch-row"
+                role="radiogroup"
+                aria-label={t.catColorPick}
+              >
                 {AREA_PALETTE.map((c) => (
                   <button
                     key={c.id}
                     type="button"
-                    className={
-                      "swatch" + (editColor === c.hex ? " on" : "")
-                    }
+                    className={"swatch" + (editColor === c.hex ? " on" : "")}
                     style={{ background: c.hex }}
-                    title={c.label}
-                    aria-label={c.label}
+                    title={c[lang]}
+                    aria-label={c[lang]}
                     aria-checked={editColor === c.hex}
                     role="radio"
                     onClick={() => setEditColor(c.hex)}
@@ -563,12 +564,12 @@ function Categories() {
           ) : (
             <div key={a.id} className="area-manage-row">
               <i className="dot" style={{ background: a.color }} />
-              <span className="area-manage-name">{a.name}</span>
+              <span className="area-manage-name">{areaName(a)}</span>
               <div className="area-manage-actions">
                 <button
                   type="button"
                   className="icon-button"
-                  aria-label="위로 이동"
+                  aria-label={t.catMoveUp}
                   disabled={busy || idx === 0}
                   onClick={() => move(idx, -1)}
                 >
@@ -577,7 +578,7 @@ function Categories() {
                 <button
                   type="button"
                   className="icon-button"
-                  aria-label="아래로 이동"
+                  aria-label={t.catMoveDown}
                   disabled={busy || idx === data.areas.length - 1}
                   onClick={() => move(idx, 1)}
                 >
@@ -586,7 +587,7 @@ function Categories() {
                 <button
                   type="button"
                   className="icon-button"
-                  aria-label="편집"
+                  aria-label={t.edit}
                   disabled={busy}
                   onClick={() => startEdit(a)}
                 >
@@ -599,12 +600,12 @@ function Categories() {
                       ? "text-button danger"
                       : "icon-button"
                   }
-                  aria-label="지우기"
+                  aria-label={t.delete}
                   disabled={busy}
                   onClick={() => remove(a)}
                 >
                   <Trash2 size={14} />
-                  {confirmDel === a.id && "정말 삭제"}
+                  {confirmDel === a.id && t.confirmPurge}
                 </button>
               </div>
             </div>
@@ -612,15 +613,19 @@ function Categories() {
         )}
       </div>
       <form className="area-add-form" onSubmit={add}>
-        <div className="swatch-row" role="radiogroup" aria-label="새 카테고리 색">
+        <div
+          className="swatch-row"
+          role="radiogroup"
+          aria-label={t.catNewColorPick}
+        >
           {AREA_PALETTE.map((c) => (
             <button
               key={c.id}
               type="button"
               className={"swatch" + (newColor === c.hex ? " on" : "")}
               style={{ background: c.hex }}
-              title={c.label}
-              aria-label={c.label}
+              title={c[lang]}
+              aria-label={c[lang]}
               aria-checked={newColor === c.hex}
               role="radio"
               onClick={() => setNewColor(c.hex)}
@@ -631,8 +636,8 @@ function Categories() {
           <input
             value={newName}
             maxLength={40}
-            placeholder="새 카테고리 이름"
-            aria-label="새 카테고리 이름"
+            placeholder={t.catNewPlaceholder}
+            aria-label={t.catNewPlaceholder}
             onChange={(e) => setNewName(e.target.value)}
           />
           <button
@@ -640,7 +645,7 @@ function Categories() {
             className="button small primary"
             disabled={busy || !newName.trim()}
           >
-            <Plus size={14} /> 추가
+            <Plus size={14} /> {t.add}
           </button>
         </div>
       </form>
@@ -649,22 +654,23 @@ function Categories() {
 }
 
 export function SettingsPage() {
-  const { info } = useApp();
+  const { info, t } = useApp();
   return (
     <>
-      <PageHead title="설정" />
+      <PageHead title={t.settings} />
+      <Language />
       <Notifications />
       <GoogleCalendar />
       <Categories />
       <section className="panel settings">
         <h2>
-          <Database size={17} /> 기준 저장소
+          <Database size={17} /> {t.storageTitle}
         </h2>
-        <p>모든 항목은 이 PC의 로컬 SQLite DB 한 곳에 저장돼요.</p>
+        <p>{t.storageDesc}</p>
         <code>{info.dbPath}</code>
         <a className="button" href="/api/backup">
           <Download size={15} />
-          전체 DB 백업 받기
+          {t.backupBtn}
         </a>
       </section>
     </>

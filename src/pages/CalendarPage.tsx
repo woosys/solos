@@ -78,7 +78,7 @@ const useNarrow = () => {
 };
 
 export function CalendarPage() {
-  const { data, today, open, color } = useApp();
+  const { data, today, lang, t, open, color } = useApp();
   const narrow = useNarrow(),
     max = narrow ? 3 : 4;
   const [month, setMonth] = useState(() => {
@@ -102,17 +102,15 @@ export function CalendarPage() {
   const dayItems = items.filter((t) => occursOn(t, day)).sort(byDate);
   return (
     <>
-      <PageHead title="캘린더" sub="구글 캘린더와 같은 일정·색이에요." />
+      <PageHead title={t.calendar} sub={t.calendarSub} />
       <div className="calendar-layout">
         <section className="panel calendar">
           <div className="calendar-head">
-            <h2>
-              {month.getFullYear()}년 {month.getMonth() + 1}월
-            </h2>
+            <h2>{t.monthTitle(month.getFullYear(), month.getMonth() + 1)}</h2>
             <div>
               <button
                 className="icon-button"
-                aria-label="이전 달"
+                aria-label={t.prevMonth}
                 onClick={() => shift(-1)}
               >
                 <ChevronLeft size={18} />
@@ -125,11 +123,11 @@ export function CalendarPage() {
                   setDay(today);
                 }}
               >
-                오늘
+                {t.today}
               </button>
               <button
                 className="icon-button"
-                aria-label="다음 달"
+                aria-label={t.nextMonth}
                 onClick={() => shift(1)}
               >
                 <ChevronRight size={18} />
@@ -137,7 +135,7 @@ export function CalendarPage() {
             </div>
           </div>
           <div className="calendar-week">
-            {"일월화수목금토".split("").map((x) => (
+            {t.weekdays.map((x) => (
               <span key={x}>{x}</span>
             ))}
           </div>
@@ -169,7 +167,7 @@ export function CalendarPage() {
                       }
                       style={{ gridColumn: c + 1 }}
                       onClick={() => setDay(k)}
-                      aria-label={longDate(k)}
+                      aria-label={longDate(k, lang)}
                     >
                       <span className="day-number">{d.getDate()}</span>
                     </button>
@@ -225,10 +223,10 @@ export function CalendarPage() {
         </section>
         <section className="panel day-panel">
           <div className="day-head">
-            <h2>{longDate(day)}</h2>
+            <h2>{longDate(day, lang)}</h2>
             <button
               className="icon-button"
-              aria-label="이날 일정 추가"
+              aria-label={t.addEventOnDay}
               onClick={() =>
                 open({
                   type: "item",
@@ -239,12 +237,10 @@ export function CalendarPage() {
               <Plus size={18} />
             </button>
           </div>
-          {dayItems.map((t) => (
-            <ItemRow item={t} key={t.id} />
+          {dayItems.map((item) => (
+            <ItemRow item={item} key={item.id} />
           ))}
-          {!dayItems.length && (
-            <Empty icon={CalendarDays} title="비어 있는 날" />
-          )}
+          {!dayItems.length && <Empty icon={CalendarDays} title={t.emptyDay} />}
         </section>
       </div>
     </>

@@ -16,7 +16,7 @@ import type { Application, Item } from "../types";
 type Tab = "todo" | "watch" | "someday" | "links" | "apps";
 
 export function AreaPage({ id }: { id: string }) {
-  const { data, info, today, area, open } = useApp();
+  const { data, info, today, t, areaName, area, open } = useApp();
   const a = area(id === "none" ? null : id);
   const [tab, setTab] = useState<Tab>("todo"),
     [filter, setFilter] = useState("all");
@@ -47,25 +47,25 @@ export function AreaPage({ id }: { id: string }) {
     .sort(byDate);
   const linked = mine.filter((t) => t.links.length > 0);
   const tabs: [Tab, string, number?][] = [
-    ["todo", "할 일", todo.length],
-    ["watch", "신경 쓸 것", watch.length],
-    ["someday", "언젠가", someday.length],
-    ["links", "자료", linked.length],
+    ["todo", t.tabTasks, todo.length],
+    ["watch", t.tabWatch, watch.length],
+    ["someday", t.tabSomeday, someday.length],
+    ["links", t.tabLinks, linked.length],
   ];
   if (id === "career" && info.features.applications)
-    tabs.push(["apps", "지원 현황"]);
+    tabs.push(["apps", t.tabApps]);
   const kind =
     tab === "watch" ? "watch" : tab === "someday" ? "someday" : "task";
   const list = tab === "watch" ? watch : tab === "someday" ? someday : todo;
   return (
     <>
       <PageHead
-        title={a?.name || "분류 안 됨"}
+        title={a ? areaName(a) : t.uncategorized}
         color={a?.color || "var(--none)"}
         sub={
           a
-            ? `열린 할 일 ${todo.filter((t) => t.kind === "task").length}`
-            : "카테고리를 정하지 않은 항목이에요."
+            ? t.openTasksCount(todo.filter((x) => x.kind === "task").length)
+            : t.uncategorizedSub
         }
       />
       {a && (
@@ -74,7 +74,7 @@ export function AreaPage({ id }: { id: string }) {
             className={filter === "all" ? "on" : ""}
             onClick={() => setFilter("all")}
           >
-            전체
+            {t.all}
           </button>
           {projects.map((p) => (
             <button
@@ -88,7 +88,7 @@ export function AreaPage({ id }: { id: string }) {
           {filter !== "all" && (
             <button
               className="ghost"
-              aria-label="프로젝트 편집"
+              aria-label={t.editProject}
               onClick={() =>
                 open({
                   type: "project",
@@ -103,18 +103,18 @@ export function AreaPage({ id }: { id: string }) {
             className="ghost"
             onClick={() => open({ type: "project", area: a.id })}
           >
-            <Plus size={13} /> 프로젝트
+            <Plus size={13} /> {t.project}
           </button>
         </div>
       )}
       <div className="tabs" role="tablist">
-        {tabs.map(([t, name, n]) => (
+        {tabs.map(([tb, name, n]) => (
           <button
-            key={t}
+            key={tb}
             role="tab"
-            aria-selected={tab === t}
-            className={tab === t ? "on" : ""}
-            onClick={() => setTab(t)}
+            aria-selected={tab === tb}
+            className={tab === tb ? "on" : ""}
+            onClick={() => setTab(tb)}
           >
             {name}
             {!!n && <span>{n}</span>}
@@ -128,17 +128,17 @@ export function AreaPage({ id }: { id: string }) {
             kind={kind}
             placeholder={
               tab === "watch"
-                ? "신경 쓸 것 추가 — Enter"
+                ? t.quickAddWatch
                 : tab === "someday"
-                  ? "언젠가 할 것 추가 — Enter"
-                  : "할 일 추가 — Enter"
+                  ? t.quickAddSomeday
+                  : t.quickAddTask
             }
           />
           <div className="panel rows">
-            {list.map((t) => (
-              <ItemRow item={t} key={t.id} showArea={!a} />
+            {list.map((item) => (
+              <ItemRow item={item} key={item.id} showArea={!a} />
             ))}
-            {!list.length && <Empty icon={ListTodo} title="아직 없어요" />}
+            {!list.length && <Empty icon={ListTodo} title={t.nothingYet} />}
           </div>
         </>
       )}
@@ -149,24 +149,24 @@ export function AreaPage({ id }: { id: string }) {
 }
 
 function Links({ items }: { items: Item[] }) {
-  const { open } = useApp();
+  const { open, t } = useApp();
   if (!items.length)
     return (
-      <Empty icon={Link2} title="걸어 둔 자료가 없어요">
-        <p>항목을 열어 URL이나 로컬 파일 경로를 붙이면 여기 모여요.</p>
+      <Empty icon={Link2} title={t.noLinksTitle}>
+        <p>{t.noLinksDesc}</p>
       </Empty>
     );
   return (
     <div className="panel link-list">
-      {items.map((t) => (
-        <div key={t.id} className="link-group">
+      {items.map((item) => (
+        <div key={item.id} className="link-group">
           <button
             className="link-owner"
-            onClick={() => open({ type: "item", item: t })}
+            onClick={() => open({ type: "item", item })}
           >
-            {t.title}
+            {item.title}
           </button>
-          {t.links.map((l, i) =>
+          {item.links.map((l, i) =>
             /^https?:\/\//.test(l) ? (
               <a key={i} href={l} target="_blank" rel="noreferrer noopener">
                 <ExternalLink size={13} />
@@ -176,7 +176,7 @@ function Links({ items }: { items: Item[] }) {
               <button
                 key={i}
                 className="path"
-                title="경로 복사"
+                title={t.copyPath}
                 onClick={() => navigator.clipboard?.writeText(l)}
               >
                 <Copy size={13} />
@@ -191,6 +191,7 @@ function Links({ items }: { items: Item[] }) {
 }
 
 function Applications() {
+  const { t } = useApp();
   const [years, setYears] = useState<
       { year: string; rows: Application[] }[] | null
     >(null),
@@ -202,17 +203,16 @@ function Applications() {
       .catch((e) => setErr(e.message));
   }, []);
   if (err) return <div className="form-error">{err}</div>;
-  if (!years) return <p className="subtle">불러오는 중…</p>;
+  if (!years) return <p className="subtle">{t.loading}</p>;
   if (!years.length)
-    return <Empty icon={FolderOpen} title="지원 현황표를 찾지 못했어요" />;
+    return <Empty icon={FolderOpen} title={t.noAppsTitle} />;
   const { year, rows } = years[0];
   const shown = all ? rows : rows.filter((r) => !r.ended);
   return (
     <div className="panel apps">
       <div className="apps-head">
         <span>
-          {year} · 진행 중 {rows.filter((r) => !r.ended).length} / 전체{" "}
-          {rows.length}
+          {t.appsSummary(year, rows.filter((r) => !r.ended).length, rows.length)}
         </span>
         <label className="toggle">
           <input
@@ -220,12 +220,10 @@ function Applications() {
             checked={all}
             onChange={(e) => setAll(e.target.checked)}
           />
-          끝난 것도 보기
+          {t.showEnded}
         </label>
       </div>
-      <p className="subtle">
-        설정된 지원 현황 폴더의 README를 읽기 전용으로 보여줘요.
-      </p>
+      <p className="subtle">{t.appsSub}</p>
       <div className="app-list">
         {shown.map((r, i) => (
           <article
@@ -240,7 +238,9 @@ function Applications() {
             <div className="app-role">{r.role}</div>
             <div className="app-status">{r.status}</div>
             {r.next && r.next !== "없음" && (
-              <div className="app-next">다음: {r.next}</div>
+              <div className="app-next">
+                {t.appsNext}: {r.next}
+              </div>
             )}
           </article>
         ))}

@@ -4,8 +4,8 @@ import { useApp } from "../context";
 import { longDate, todaySections } from "../lib";
 
 export function Today() {
-  const { data, today, go } = useApp();
-  const sections = todaySections(data.tasks, today).filter(
+  const { data, today, lang, t, go } = useApp();
+  const sections = todaySections(data.tasks, today, lang).filter(
     (s) => s.items.length,
   );
   const get = (id: string) => sections.find((s) => s.id === id)?.items || [];
@@ -15,14 +15,14 @@ export function Today() {
   return (
     <>
       <PageHead
-        title={longDate(today)}
+        title={longDate(today, lang)}
         sub={
           sections.length
-            ? `오늘 할 일 ${tasksToday} · 일정 ${now.length - tasksToday}${overdue ? ` · 밀린 것 ${overdue}` : ""}`
-            : "할 일이 없어요."
+            ? t.todaySub(tasksToday, now.length - tasksToday, overdue)
+            : t.todayEmpty
         }
       />
-      <QuickAdd placeholder="빠르게 적기 — Enter (분류는 나중에)" />
+      <QuickAdd placeholder={t.todayQuickAdd} />
       {sections.map((s) => (
         <Section
           key={s.id}
@@ -33,19 +33,19 @@ export function Today() {
           action={
             s.id === "unsorted" && (
               <button className="text-button" onClick={() => go("/area/none")}>
-                모두 보기
+                {t.viewAll}
               </button>
             )
           }
         >
-          {(s.id === "unsorted" ? s.items.slice(0, 8) : s.items).map((t) => (
-            <ItemRow item={t} key={t.id} showArea={s.id !== "unsorted"} />
+          {(s.id === "unsorted" ? s.items.slice(0, 8) : s.items).map((item) => (
+            <ItemRow item={item} key={item.id} showArea={s.id !== "unsorted"} />
           ))}
         </Section>
       ))}
       {!sections.length && (
-        <Empty icon={Sun} title="오늘은 비어 있어요">
-          <p>위 칸에 바로 적거나 ＋로 추가하세요.</p>
+        <Empty icon={Sun} title={t.todayEmptyTitle}>
+          <p>{t.todayEmptyDesc}</p>
         </Empty>
       )}
     </>

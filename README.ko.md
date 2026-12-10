@@ -9,11 +9,11 @@
 <table>
   <tr>
     <td width="72%" valign="top">
-      <img src="docs/screenshots/today-desktop.png" alt="solos 오늘 대시보드" />
+      <img src="docs/screenshots/ko/today-desktop.png" alt="solos 오늘 대시보드" />
       <br /><sub><b>오늘 화면</b> — 밀린 것 · 오늘 · 이번 주 · 다가오는 마감 · 확인할 것 · 받은함 배지</sub>
     </td>
     <td width="28%" valign="top">
-      <img src="docs/screenshots/terminal-mobile.png" alt="solos 모바일 tmux 터미널" />
+      <img src="docs/screenshots/ko/terminal-mobile.png" alt="solos 모바일 tmux 터미널" />
       <br /><sub><b>모바일 웹 tmux</b> — 실시간 에이전트 세션 + 터치 키 바</sub>
     </td>
   </tr>
@@ -22,9 +22,9 @@
       <details>
         <summary>더 많은 화면 보기 (캘린더 · 에이전트 받은함 · 카테고리 설정)</summary>
         <br />
-        <p><img src="docs/screenshots/calendar-desktop.png" alt="solos 캘린더" /><br /><sub><b>주 단위 캘린더</b> — 여러 날 이어진 막대 &amp; 구글 캘린더 2-way 색 연동</sub></p>
-        <p><img src="docs/screenshots/inbox-desktop.png" alt="solos 받은함" /><br /><sub><b>에이전트 받은함</b> — <code>solos send</code>로 전달된 메시지와 첨부 파일</sub></p>
-        <p><img src="docs/screenshots/settings-desktop.png" alt="solos 카테고리 설정" /><br /><sub><b>카테고리 관리</b> — 설정 화면에서 이름·색(구글 11색)·순서 편집 및 추가/삭제</sub></p>
+        <p><img src="docs/screenshots/ko/calendar-desktop.png" alt="solos 캘린더" /><br /><sub><b>주 단위 캘린더</b> — 여러 날 이어진 막대 &amp; 구글 캘린더 2-way 색 연동</sub></p>
+        <p><img src="docs/screenshots/ko/inbox-desktop.png" alt="solos 받은함" /><br /><sub><b>에이전트 받은함</b> — <code>solos send</code>로 전달된 메시지와 첨부 파일</sub></p>
+        <p><img src="docs/screenshots/ko/settings-desktop.png" alt="solos 카테고리 설정" /><br /><sub><b>카테고리 관리</b> — 설정 화면에서 이름·색(구글 11색)·순서 편집 및 추가/삭제</sub></p>
       </details>
     </td>
   </tr>
@@ -55,6 +55,7 @@
 1. **할 일 · 일정 · 신경 쓸 것 · 언젠가**
    - 오늘 대시보드(밀린 것 · 오늘 · 이번 주 · 다가오는 마감 · 확인할 때 된 것 · 분류 안 됨), 주 단위 캘린더, 카테고리별 프로젝트 필터, 30일 휴지통, 원클릭 SQLite 온라인 백업.
    - **웹 설정 화면**에서 카테고리를 자유롭게 추가·이름/색(구글 11색) 편집·순서 변경·삭제할 수 있으며, `SOLOS_AREAS` 환경변수로 초기값을 지정할 수도 있습니다.
+   - **한국어 / 영어(ko·en)** 다국어 UI 내장 (브라우저 언어 자동 감지 + 설정 화면 즉시 전환).
 2. **구글 캘린더 완전 양방향 동기화**
    - 5분 주기 `syncToken` 동기화 + 항목 변경 시 10초 뒤 즉시 반영.
    - 마감일이 있는 할 일은 종일 일정으로 동기화되며, 완료 시 제목 앞에 `✓ `가 붙습니다.
@@ -177,6 +178,7 @@ solos files                                        # 폰에서 올린 파일 경
 | `SOLOS_OWNER_LOGIN` | 없음 | Tailscale 원격 접속 시 허용할 소유자 `LoginName` |
 | `SOLOS_PUBLIC_URL` | `https://localhost` | 웹 푸시 VAPID subject용 HTTPS 주소 |
 | `SOLOS_URL` | `http://127.0.0.1:<PORT>` | `solos` CLI가 접속할 서버 주소 |
+| `SOLOS_LANG` | `ko` | 초기 DB 기본 카테고리 언어 (`ko` 또는 `en`, 웹 UI는 브라우저 언어 자동 감지) |
 | `SOLOS_AREAS` | 기본 8개 카테고리 | 초기 카테고리 커스텀 JSON 배열 또는 JSON 파일 경로 |
 | `SOLOS_GCAL_CALENDAR_ID` | `primary` | 동기화 대상 구글 캘린더 ID |
 | `SOLOS_GCAL_LABEL` | 없음 | 설정 화면에 표시할 캘린더 라벨 (선택) |

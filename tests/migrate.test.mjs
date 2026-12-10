@@ -65,6 +65,12 @@ test("SOLOS_AREAS JSON 문자열·파일로 커스텀 카테고리를 파싱하�
   ]) {
     assert.throws(() => loadInitialAreas(bad));
   }
+
+  // SOLOS_LANG=en 초기 기본 카테고리
+  const enAreas = loadInitialAreas(undefined, "en");
+  assert.equal(enAreas.length, 8);
+  assert.equal(enAreas[0][1], "Career");
+  assert.equal(enAreas[4][1], "Projects");
 });
 
 after(() => {

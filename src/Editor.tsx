@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, Loader2, Plus, Trash2, X } from "lucide-react";
 import { ModalFrame } from "./components";
 import { useApp } from "./context";
-import { dateKey, KINDS } from "./lib";
+import { dateKey, kindsFor } from "./lib";
 import type { Draft, Item, Kind, Project } from "./types";
 
 const toLocal = (s?: string | null) => {
@@ -27,7 +27,7 @@ export function ItemEditor({
   draft?: Draft;
   close: () => void;
 }) {
-  const { data, mutate } = useApp();
+  const { data, lang, t, areaName, mutate } = useApp();
   const init = { ...draft, ...item };
   const [kind, setKind] = useState<Kind>(init.kind || "task"),
     [title, setTitle] = useState(init.title || ""),
@@ -90,10 +90,10 @@ export function ItemEditor({
     }
   };
   return (
-    <ModalFrame title={item ? "항목 편집" : "새 항목"} close={close}>
+    <ModalFrame title={item ? t.editItem : t.newItem} close={close}>
       <form onSubmit={submit} className="editor">
-        <div className="segmented" role="radiogroup" aria-label="종류">
-          {KINDS.map((k) => (
+        <div className="segmented" role="radiogroup" aria-label={t.kindLabel}>
+          {kindsFor(lang).map((k) => (
             <button
               type="button"
               key={k.id}
@@ -116,10 +116,10 @@ export function ItemEditor({
           maxLength={300}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="무엇을?"
-          aria-label="제목"
+          placeholder={t.titlePlaceholder}
+          aria-label={t.titleLabel}
         />
-        <div className="area-picker" role="radiogroup" aria-label="카테고리">
+        <div className="area-picker" role="radiogroup" aria-label={t.categories}>
           {data.areas.map((a) => (
             <button
               type="button"
@@ -138,14 +138,14 @@ export function ItemEditor({
               }}
             >
               <i />
-              {a.name}
+              {areaName(a)}
             </button>
           ))}
         </div>
         {kind === "task" && (
           <div className="form-row">
             <label>
-              마감일
+              {t.dueDate}
               <input
                 type="date"
                 value={due}
@@ -153,16 +153,16 @@ export function ItemEditor({
               />
             </label>
             <label>
-              우선순위
+              {t.priority}
               <select
                 value={priority}
                 onChange={(e) =>
                   setPriority(e.target.value as Item["priority"])
                 }
               >
-                <option value="high">높음</option>
-                <option value="normal">보통</option>
-                <option value="low">낮음</option>
+                <option value="high">{t.prioHigh}</option>
+                <option value="normal">{t.prioNormal}</option>
+                <option value="low">{t.prioLow}</option>
               </select>
             </label>
           </div>
@@ -175,12 +175,12 @@ export function ItemEditor({
                 checked={allDay}
                 onChange={(e) => setAllDay(e.target.checked)}
               />
-              종일
+              {t.allDay}
             </label>
             {allDay ? (
               <div className="form-row">
                 <label>
-                  시작
+                  {t.start}
                   <input
                     type="date"
                     required
@@ -192,7 +192,7 @@ export function ItemEditor({
                   />
                 </label>
                 <label>
-                  끝 (선택)
+                  {t.endOptional}
                   <input
                     type="date"
                     min={startDate}
@@ -204,7 +204,7 @@ export function ItemEditor({
             ) : (
               <div className="form-row">
                 <label>
-                  시작
+                  {t.start}
                   <input
                     type="datetime-local"
                     required
@@ -213,7 +213,7 @@ export function ItemEditor({
                   />
                 </label>
                 <label>
-                  끝 (선택)
+                  {t.endOptional}
                   <input
                     type="datetime-local"
                     min={startAt}
@@ -227,7 +227,7 @@ export function ItemEditor({
         )}
         {kind === "watch" && (
           <label>
-            다음에 확인할 날
+            {t.nextCheckDate}
             <input
               type="date"
               value={nextCheck}
@@ -237,27 +237,29 @@ export function ItemEditor({
         )}
         {kind !== "event" && (
           <label>
-            상태
+            {t.status}
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value as Item["status"])}
             >
               <option value="todo">
-                {kind === "watch" ? "지켜보는 중" : "할 일"}
+                {kind === "watch" ? t.statusWatching : t.statusTodo}
               </option>
-              {kind === "task" && <option value="doing">진행 중</option>}
-              <option value="done">{kind === "watch" ? "끝남" : "완료"}</option>
+              {kind === "task" && <option value="doing">{t.statusDoing}</option>}
+              <option value="done">
+                {kind === "watch" ? t.statusEnded : t.statusDone}
+              </option>
             </select>
           </label>
         )}
         {projects.length > 0 && (
           <label>
-            프로젝트
+            {t.project}
             <select
               value={project}
               onChange={(e) => setProject(e.target.value)}
             >
-              <option value="">없음</option>
+              <option value="">{t.none}</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -267,7 +269,7 @@ export function ItemEditor({
           </label>
         )}
         <label>
-          메모
+          {t.memo}
           <textarea
             rows={3}
             maxLength={12000}
@@ -276,13 +278,13 @@ export function ItemEditor({
           />
         </label>
         <div className="links-edit">
-          <span>링크 · 파일 경로</span>
+          <span>{t.linksLabel}</span>
           {links.map((l, i) => (
             <div key={i} className="link-input">
               <input
                 value={l}
                 maxLength={2000}
-                placeholder="https://… 또는 ~/notes/…"
+                placeholder={t.linkPlaceholder}
                 onChange={(e) =>
                   setLinks(links.map((x, j) => (j === i ? e.target.value : x)))
                 }
@@ -290,7 +292,7 @@ export function ItemEditor({
               <button
                 type="button"
                 className="icon-button"
-                aria-label="링크 지우기"
+                aria-label={t.removeLink}
                 onClick={() => setLinks(links.filter((_, j) => j !== i))}
               >
                 <X size={15} />
@@ -303,7 +305,7 @@ export function ItemEditor({
               className="text-button"
               onClick={() => setLinks([...links, ""])}
             >
-              <Plus size={14} /> 링크 추가
+              <Plus size={14} /> {t.addLink}
             </button>
           )}
         </div>
@@ -326,7 +328,7 @@ export function ItemEditor({
                     "/tasks/" + item.id,
                     "DELETE",
                     undefined,
-                    "휴지통으로 옮겼어요.",
+                    t.movedToTrash,
                   );
                   close();
                 } catch (e) {
@@ -336,12 +338,12 @@ export function ItemEditor({
               }}
             >
               <Trash2 size={14} />
-              {confirmDelete ? "정말 지우기" : "지우기"}
+              {confirmDelete ? t.confirmDelete : t.delete}
             </button>
           )}
           <span className="spacer" />
           <button type="button" className="button" onClick={close}>
-            취소
+            {t.cancel}
           </button>
           <button type="submit" className="button primary" disabled={busy}>
             {busy ? (
@@ -349,7 +351,7 @@ export function ItemEditor({
             ) : (
               <Check size={15} />
             )}
-            저장
+            {t.save}
           </button>
         </div>
       </form>
@@ -366,7 +368,7 @@ export function ProjectEditor({
   area?: string | null;
   close: () => void;
 }) {
-  const { data, mutate } = useApp();
+  const { data, t, areaName, mutate } = useApp();
   const [name, setName] = useState(project?.name || ""),
     [description, setDescription] = useState(project?.description || ""),
     [area, setArea] = useState(project?.area_id || initialArea || ""),
@@ -374,7 +376,7 @@ export function ProjectEditor({
     [busy, setBusy] = useState(false),
     [err, setErr] = useState("");
   return (
-    <ModalFrame title={project ? "프로젝트 편집" : "새 프로젝트"} close={close}>
+    <ModalFrame title={project ? t.editProject : t.newProject} close={close}>
       <form
         className="editor"
         onSubmit={async (e) => {
@@ -405,33 +407,33 @@ export function ProjectEditor({
           maxLength={160}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="프로젝트 이름"
-          aria-label="프로젝트 이름"
+          placeholder={t.projectNamePlaceholder}
+          aria-label={t.projectNamePlaceholder}
         />
         <label>
-          카테고리
+          {t.categories}
           <select value={area} onChange={(e) => setArea(e.target.value)}>
-            <option value="">분류 안 됨</option>
+            <option value="">{t.uncategorized}</option>
             {data.areas.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name}
+                {areaName(a)}
               </option>
             ))}
           </select>
         </label>
         <label>
-          상태
+          {t.status}
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as Project["status"])}
           >
-            <option value="active">진행 중</option>
-            <option value="paused">잠시 멈춤</option>
-            <option value="done">끝남</option>
+            <option value="active">{t.projActive}</option>
+            <option value="paused">{t.projPaused}</option>
+            <option value="done">{t.projDone}</option>
           </select>
         </label>
         <label>
-          설명
+          {t.description}
           <textarea
             rows={3}
             value={description}
@@ -446,11 +448,11 @@ export function ProjectEditor({
         <div className="modal-footer">
           <span className="spacer" />
           <button type="button" className="button" onClick={close}>
-            취소
+            {t.cancel}
           </button>
           <button type="submit" className="button primary" disabled={busy}>
             <Check size={15} />
-            저장
+            {t.save}
           </button>
         </div>
       </form>

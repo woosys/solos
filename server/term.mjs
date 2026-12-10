@@ -8,9 +8,11 @@ import { WebSocketServer } from "ws";
 import { originError, ownerError } from "./auth.mjs";
 
 const run = promisify(execFile);
-// 테스트는 따로 둔 소켓을 써서 실제 세션을 건드리지 않는다.
+// 테스트는 따로 둔 소켓(-f /dev/null)을 써서 실제 세션과 개인 ~/.tmux.conf 영향을 차단한다.
 const sock = () =>
-  process.env.SOLOS_TMUX_SOCKET ? ["-S", process.env.SOLOS_TMUX_SOCKET] : [];
+  process.env.SOLOS_TMUX_SOCKET
+    ? ["-f", "/dev/null", "-S", process.env.SOLOS_TMUX_SOCKET]
+    : [];
 const fail = (message, status = 400) =>
   Object.assign(new Error(message), { status });
 // solos 설정(소유자 계정 등)은 셸로 넘기지 않는다.

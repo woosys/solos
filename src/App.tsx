@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { AppContext, type App as Ctx } from "./context";
 import { ItemEditor, ProjectEditor } from "./Editor";
+import { areaLabel, detectLang, saveLang, UI, type Lang } from "./i18n";
 import { api, dateKey, isOpen, isOverdue, occursOn } from "./lib";
 import { AreaPage } from "./pages/AreaPage";
 import { CalendarPage } from "./pages/CalendarPage";
@@ -54,11 +55,20 @@ const DEFAULT_INFO: ServerInfo = {
 export default function App() {
   const [data, setData] = useState<Workspace | null>(null),
     [info, setInfo] = useState<ServerInfo>(DEFAULT_INFO),
+    [lang, setLangState] = useState<Lang>(detectLang),
     [error, setError] = useState(""),
     [path, setPath] = useState(route()),
     [modal, setModal] = useState<Modal | null>(null),
     [toast, setToast] = useState(""),
     [today, setToday] = useState(dateKey());
+  const setLang = (next: Lang) => {
+    setLangState(next);
+    saveLang(next);
+  };
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+  const t = UI[lang];
   const load = async () => {
     try {
       const [w, i] = await Promise.all([
@@ -101,7 +111,7 @@ export default function App() {
           <>
             <p>{error}</p>
             <button className="button" onClick={load}>
-              다시 시도
+              {t.retry}
             </button>
           </>
         ) : (
@@ -118,6 +128,10 @@ export default function App() {
     data,
     info,
     today,
+    lang,
+    setLang,
+    t,
+    areaName: (a) => areaLabel(a, lang),
     area: (id) => data.areas.find((a) => a.id === id),
     color: (t) =>
       t.gcal_color ||
@@ -127,7 +141,7 @@ export default function App() {
     open: setModal,
     go,
     reload: load,
-    mutate: async (p, method, body, message = "저장했어요.") => {
+    mutate: async (p, method, body, message = t.saved) => {
       try {
         const r = await api(p, method, body);
         await load();
@@ -227,7 +241,7 @@ export default function App() {
               "/today",
               <>
                 <House size={17} />
-                오늘
+                {t.today}
               </>,
               counts.today,
             )}
@@ -235,14 +249,14 @@ export default function App() {
               "/calendar",
               <>
                 <CalendarDays size={17} />
-                캘린더
+                {t.calendar}
               </>,
             )}
             {nav(
               "/inbox",
               <>
                 <Inbox size={17} />
-                받은함
+                {t.inbox}
               </>,
               data.unread,
             )}
@@ -250,16 +264,16 @@ export default function App() {
               "/term",
               <>
                 <SquareTerminal size={17} />
-                터미널
+                {t.terminal}
               </>,
             )}
-            <span className="nav-heading">카테고리</span>
+            <span className="nav-heading">{t.categories}</span>
             {data.areas.map((a) =>
               nav(
                 "/area/" + a.id,
                 <>
                   <i className="dot" style={{ background: a.color }} />
-                  {a.name}
+                  {areaLabel(a, lang)}
                 </>,
                 areaCount(a.id),
                 path === "/area/" + a.id,
@@ -270,7 +284,7 @@ export default function App() {
                 "/area/none",
                 <>
                   <i className="dot" style={{ background: "var(--none)" }} />
-                  분류 안 됨
+                  {t.uncategorized}
                 </>,
                 counts.none,
                 path === "/area/none",
@@ -280,27 +294,30 @@ export default function App() {
               "/watch",
               <>
                 <Eye size={17} />
-                신경 쓸 것
+                {t.watch}
               </>,
               counts.watch,
             )}
             {nav(
               "/someday",
               <>
-                <span className="emoji">💭</span>언젠가
+                <span className="emoji">💭</span>
+                {t.someday}
               </>,
               counts.someday,
             )}
             {nav(
               "/done",
               <>
-                <span className="emoji">✅</span>완료
+                <span className="emoji">✅</span>
+                {t.done}
               </>,
             )}
             {nav(
               "/trash",
               <>
-                <span className="emoji">🗑</span>휴지통
+                <span className="emoji">🗑</span>
+                {t.trash}
               </>,
               data.trash.length,
             )}
@@ -310,7 +327,7 @@ export default function App() {
               "/settings",
               <>
                 <Settings2 size={16} />
-                설정
+                {t.settings}
               </>,
             )}
           </div>
@@ -322,25 +339,25 @@ export default function App() {
               onClick={() => setModal({ type: "item", draft })}
             >
               <Plus size={16} />
-              추가
+              {t.add}
             </button>
           </div>
           {error && (
             <div className="error-banner">
               {error}
-              <button onClick={load}>다시 불러오기</button>
+              <button onClick={load}>{t.reload}</button>
             </div>
           )}
           {(pages[page] || pages.today)()}
         </main>
         <nav className="bottom-tabs">
-          {tab("/today", <House size={21} />, "오늘")}
-          {tab("/calendar", <CalendarDays size={21} />, "캘린더")}
-          {tab("/inbox", <Inbox size={21} />, "받은함", [], data.unread)}
-          {tab("/term", <SquareTerminal size={21} />, "터미널")}
-          {tab("/areas", <LayoutGrid size={21} />, "분류", ["/area/"])}
-          {tab("/watch", <Eye size={21} />, "신경 쓸 것")}
-          {tab("/more", <MoreHorizontal size={21} />, "더보기", [
+          {tab("/today", <House size={21} />, t.today)}
+          {tab("/calendar", <CalendarDays size={21} />, t.calendar)}
+          {tab("/inbox", <Inbox size={21} />, t.inbox, [], data.unread)}
+          {tab("/term", <SquareTerminal size={21} />, t.terminal)}
+          {tab("/areas", <LayoutGrid size={21} />, t.areasShort, ["/area/"])}
+          {tab("/watch", <Eye size={21} />, t.watch)}
+          {tab("/more", <MoreHorizontal size={21} />, t.more, [
             "/someday",
             "/done",
             "/trash",
@@ -349,7 +366,7 @@ export default function App() {
         </nav>
         <button
           className="fab"
-          aria-label="추가"
+          aria-label={t.add}
           onClick={() => setModal({ type: "item", draft })}
         >
           <Plus size={26} />
@@ -358,7 +375,7 @@ export default function App() {
           <div className="toast" role="status">
             <Check size={15} />
             {toast}
-            <button aria-label="알림 닫기" onClick={() => setToast("")}>
+            <button aria-label={t.dismissNotice} onClick={() => setToast("")}>
               <X size={14} />
             </button>
           </div>
