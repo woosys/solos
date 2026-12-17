@@ -7,16 +7,16 @@ import pty from "node-pty";
 import { WebSocketServer } from "ws";
 import { originError, ownerError } from "./auth.mjs";
 
-const run = promisify(execFile);
+export const run = promisify(execFile);
 // 테스트는 따로 둔 소켓(-f /dev/null)을 써서 실제 세션과 개인 ~/.tmux.conf 영향을 차단한다.
-const sock = () =>
+export const sock = () =>
   process.env.SOLOS_TMUX_SOCKET
     ? ["-f", "/dev/null", "-S", process.env.SOLOS_TMUX_SOCKET]
     : [];
-const fail = (message, status = 400) =>
+export const fail = (message, status = 400) =>
   Object.assign(new Error(message), { status });
 // solos 설정(소유자 계정 등)은 셸로 넘기지 않는다.
-const env = () => ({
+export const env = () => ({
   ...Object.fromEntries(
     Object.entries(process.env).filter(
       ([k]) => !k.startsWith("SOLOS_") && k !== "PORT",
@@ -63,7 +63,7 @@ export async function listSessions() {
 }
 
 // 글자(한글 포함)·숫자·-·_만. tmux에서 뜻이 있는 . : 와 공백은 받지 않는다.
-const NAME = /^[\p{L}\p{N}_-]{1,40}$/u;
+export const NAME = /^[\p{L}\p{N}_-]{1,40}$/u;
 export async function createSession(name) {
   if (typeof name !== "string" || !NAME.test(name))
     throw fail("세션 이름은 글자·숫자·-·_로 40자까지예요.");

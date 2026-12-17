@@ -81,8 +81,13 @@ test("세션 만들기: 이름을 검사하고 solos 밖에서 만든다", async
     (await call("/term/sessions")).data.map((s) => s.name).sort(),
     ["t1", "실험1"],
   );
-  // Linux systemd 환경에서는 tmux 서버가 서비스 프로세스 밑이 아니라 systemd 사용자 유닛에서 돈다.
-  if (process.platform === "linux" && existsSync("/run/systemd/system")) {
+  // Linux user systemd 버스가 살아 있으면 tmux 서버가 서비스 프로세스 밑이 아니라 systemd 사용자 유닛에서 돈다.
+  if (
+    process.platform === "linux" &&
+    existsSync("/run/systemd/system") &&
+    (process.env.DBUS_SESSION_BUS_ADDRESS ||
+      existsSync(`/run/user/${process.getuid()}/bus`))
+  ) {
     const pid = execFileSync(
       "tmux",
       ["-S", sock, "display-message", "-p", "#{pid}"],

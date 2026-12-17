@@ -7,10 +7,11 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import "@xterm/xterm/css/xterm.css";
 import {
   ArrowLeft,
-  ChevronRight,
+  ChevronDown,
   Copy,
   FileText,
   ClipboardPaste,
+  MessageCircle,
   Paperclip,
   RotateCw,
   SquareTerminal,
@@ -19,8 +20,16 @@ import {
 } from "lucide-react";
 import { Empty, PageHead } from "../components";
 import { useApp } from "../context";
+import type { Dict } from "../i18n";
 import { api } from "../lib";
 import { findLine, unwrap } from "../termCopy";
+import {
+  groupCounts,
+  groupMatches,
+  groupSessions,
+  type Filter,
+  type SessionState,
+} from "../termGroup";
 import { isHangul, typed } from "../termInput";
 import type { Upload } from "../types";
 import { size, uploadAll } from "../upload";
@@ -30,18 +39,105 @@ type Session = {
   windows: number;
   attached: number;
   activity: string;
+  app?: string; // agy | claude | codex | shell
+  chatReady?: boolean; // 대화 기록을 찾아 채팅으로 볼 수 있다
+  busy?: boolean;
+  state?: SessionState; // 답 대기 | 작업 중 | 대기
+  preview?: string; // 마지막 답(없으면 내 말) 평문
+  previewRole?: "assistant" | "user" | null;
+  lastRole?: "assistant" | "user" | null;
+  lastAt?: string;
+  cwd?: string | null;
 };
+type Sys = {
+  disk: { usedPct: number; freeGb: number; totalGb: number } | null;
+  mem: { usedGb: number; totalGb: number; usedPct: number } | null;
+  gpu: {
+    name: string;
+    utilPct: number | null;
+    memUsedGb: number | null;
+    memTotalGb: number | null;
+  } | null;
+};
+const FILTER_KEYS: Filter[] = ["all", "waiting", "busy", "idle"];
+const FILTER_KEY = "solos.termFilter";
+const EXPAND_KEY = "solos.termExpanded";
 const link = (name: string) => "/term/" + encodeURIComponent(name);
+const chatLink = (name: string) => "/chat/" + encodeURIComponent(name);
+const APP_NAME: Record<string, string> = {
+  agy: "agy",
+  claude: "Claude",
+  codex: "Codex",
+};
 
 export function TermPage({ name }: { name?: string }) {
   return name ? <TermView name={name} key={name} /> : <TermList />;
 }
 
+// 10 이상은 정수, 그 밑은 소수 한 자리. GB는 1024³.
+const gb = (n: number | null | undefined) =>
+  n == null ? "?" : n >= 10 ? String(Math.round(n)) : n.toFixed(1);
+
+// 호스트 상태 한 줄. 못 읽은 항목은 뺀다.
+function SysBar({ s, t }: { s: Sys | null; t: Dict }) {
+  if (!s) return null;
+  const parts: React.ReactNode[] = [];
+  if (s.disk)
+    parts.push(
+      <span key="d" className={s.disk.usedPct >= 90 ? "warn" : undefined}>
+        {t.sysDisk(s.disk.usedPct, gb(s.disk.freeGb))}
+      </span>,
+    );
+  if (s.mem)
+    parts.push(
+      <span key="m">
+        RAM {gb(s.mem.usedGb)}/{gb(s.mem.totalGb)}GB
+      </span>,
+    );
+  if (s.gpu)
+    parts.push(
+      <span key="g" title={s.gpu.name}>
+        GPU {s.gpu.utilPct ?? "?"}% ({gb(s.gpu.memUsedGb)}/
+        {gb(s.gpu.memTotalGb)}GB)
+      </span>,
+    );
+  if (!parts.length) return null;
+  return (
+    <div className="sys-bar" aria-label={t.sysStatusAria}>
+      {parts.map((p, i) => [i > 0 && <i key={"s" + i}>·</i>, p])}
+    </div>
+  );
+}
+
+const readFilter = (): Filter => {
+  try {
+    const f = sessionStorage.getItem(FILTER_KEY);
+    return FILTER_KEYS.includes(f as Filter) ? (f as Filter) : "all";
+  } catch {
+    return "all";
+  }
+};
+
+const readExpanded = (): Record<string, boolean> => {
+  try {
+    const raw = sessionStorage.getItem(EXPAND_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+// 세션 관제판: 답 대기 → 작업 중 → 대기 순(서버가 정렬). 5초마다, 숨으면 멈춘다.
 function TermList() {
   const { go, t } = useApp();
   const [list, setList] = useState<Session[] | null>(null),
+    [sys, setSys] = useState<Sys | null>(null),
     [error, setError] = useState(""),
-    [name, setName] = useState("");
+    [name, setName] = useState(""),
+    [filter, setFilter] = useState<Filter>(readFilter),
+    [expanded, setExpanded] = useState<Record<string, boolean>>(readExpanded);
   const ago = (iso: string) => {
     const m = Math.floor((Date.now() - Date.parse(iso)) / 60000);
     if (m < 1) return t.agoJustNow;
@@ -49,19 +145,79 @@ function TermList() {
     if (m < 1440) return t.agoHour(Math.floor(m / 60));
     return t.agoDay(Math.floor(m / 1440));
   };
-  const load = () =>
-    api("/term/sessions").then(
-      (l) => {
-        setList(l);
-        setError("");
-      },
-      (e) => setError(e.message),
-    );
   useEffect(() => {
-    load();
-    const timer = setInterval(load, 10000);
-    return () => clearInterval(timer);
+    let alive = true,
+      timer: number | undefined,
+      ticks = 0;
+    const loadList = () =>
+      api("/term/sessions").then(
+        (l) => {
+          if (!alive) return;
+          setList(l);
+          setError("");
+        },
+        (e) => alive && setError(e.message),
+      );
+    const loadSys = () =>
+      api("/term/system").then(
+        (s) => alive && setSys(s),
+        () => {},
+      );
+    const stop = () => {
+      if (timer) clearInterval(timer);
+      timer = undefined;
+    };
+    const start = () => {
+      stop();
+      timer = window.setInterval(() => {
+        loadList();
+        if (++ticks % 6 === 0) loadSys(); // 30초마다(서버도 30초 기억)
+      }, 5000);
+    };
+    const onVis = () => {
+      if (document.hidden) return stop();
+      loadList();
+      loadSys();
+      start();
+    };
+    loadList();
+    loadSys();
+    if (!document.hidden) start();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      alive = false;
+      stop();
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, []);
+  const pick = (f: Filter) => {
+    setFilter(f);
+    try {
+      sessionStorage.setItem(FILTER_KEY, f);
+    } catch {}
+  };
+  const toggleGroup = (mainName: string) => {
+    setExpanded((prev) => {
+      const next = { ...prev, [mainName]: !prev[mainName] };
+      if (!next[mainName]) delete next[mainName];
+      try {
+        sessionStorage.setItem(EXPAND_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+  const filters: [Filter, string][] = [
+    ["all", t.filterAll],
+    ["waiting", t.filterWaiting],
+    ["busy", t.filterBusy],
+    ["idle", t.filterIdle],
+  ];
+  const groups = useMemo(() => groupSessions(list || []), [list]);
+  const counts = useMemo(() => groupCounts(groups), [groups]);
+  const shown = useMemo(
+    () => groups.filter((g) => groupMatches(g, filter)),
+    [groups, filter],
+  );
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -74,6 +230,7 @@ function TermList() {
   return (
     <>
       <PageHead title={t.terminal} sub={t.termSub} />
+      <SysBar s={sys} t={t} />
       {error && <div className="error-banner">{error}</div>}
       <form className="term-new" onSubmit={create}>
         <input
@@ -91,19 +248,179 @@ function TermList() {
         <Empty icon={SquareTerminal} title={t.noSessions} />
       )}
       {!!list?.length && (
-        <div className="panel term-list">
-          {list.map((s) => (
-            <button key={s.name} onClick={() => go(link(s.name))}>
-              <SquareTerminal size={16} />
-              <strong>{s.name}</strong>
-              {s.attached > 0 && (
-                <span className="count">{t.attachedCount(s.attached)}</span>
-              )}
-              <time>{ago(s.activity)}</time>
-              <ChevronRight size={16} />
-            </button>
-          ))}
-        </div>
+        <>
+          <div className="state-chips">
+            {filters.map(([k, label]) => (
+              <button
+                key={k}
+                className={
+                  "state-chip" +
+                  (filter === k ? " on" : "") +
+                  (k === "waiting" && counts.waiting ? " alert" : "")
+                }
+                aria-pressed={filter === k}
+                onClick={() => pick(k)}
+              >
+                {k !== "all" && <i className={"dot " + k} />}
+                {label}
+                <b>{counts[k]}</b>
+              </button>
+            ))}
+          </div>
+          {!shown.length && (
+            <p className="subtle term-none">{t.noSessionsInState}</p>
+          )}
+          {!!shown.length && (
+            <div className="panel term-list">
+              {shown.map((g) => {
+                const s = g.main;
+                const st = s.state || "idle";
+                const sub = s.preview || s.cwd || "";
+                const childMatch =
+                  (filter === "busy" && st !== "busy" && g.childBusy > 0) ||
+                  (filter === "waiting" &&
+                    st !== "waiting" &&
+                    g.childWaiting > 0);
+                const isOpen = !!expanded[s.name] || childMatch;
+                const teamDot =
+                  g.childBusy > 0
+                    ? "busy"
+                    : g.childWaiting > 0
+                      ? "waiting"
+                      : null;
+                return (
+                  <div className="term-group" key={s.name}>
+                    <div className={"term-row " + st}>
+                      <div className="term-row-main">
+                        <button
+                          className="term-open"
+                          onClick={() =>
+                            go(s.chatReady ? chatLink(s.name) : link(s.name))
+                          }
+                        >
+                          <span className="term-line">
+                            <i
+                              className={"dot " + st}
+                              role="img"
+                              aria-label={t.sessionStates[st]}
+                            />
+                            <strong>{s.name}</strong>
+                            {s.app && APP_NAME[s.app] && (
+                              <span className={"chat-badge " + s.app}>
+                                {APP_NAME[s.app]}
+                              </span>
+                            )}
+                            <time>{ago(s.lastAt || s.activity)}</time>
+                          </span>
+                          {sub && (
+                            <span
+                              className={
+                                "term-preview" + (s.preview ? "" : " path")
+                              }
+                            >
+                              {s.previewRole === "user" && s.preview && (
+                                <em>{t.previewMe}</em>
+                              )}
+                              {sub}
+                            </span>
+                          )}
+                        </button>
+                        {!!g.children.length && (
+                          <div className="term-team-bar">
+                            <button
+                              type="button"
+                              className={
+                                "term-team-btn" +
+                                (isOpen ? " on" : "") +
+                                (teamDot ? " " + teamDot : "")
+                              }
+                              aria-expanded={isOpen}
+                              onClick={() => toggleGroup(s.name)}
+                            >
+                              {teamDot && <i className={"dot " + teamDot} />}
+                              <span>{t.teamMembers(g.children.length)}</span>
+                              <ChevronDown
+                                size={13}
+                                className={isOpen ? "rot" : undefined}
+                              />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        className="icon-button term-alt"
+                        aria-label={t.openInTerminal(s.name)}
+                        onClick={() => go(link(s.name))}
+                      >
+                        <SquareTerminal size={17} />
+                      </button>
+                    </div>
+                    {isOpen && !!g.children.length && (
+                      <div className="term-subs">
+                        {g.children.map((c) => {
+                          const cst = c.state || "idle";
+                          const csub = c.preview || c.cwd || "";
+                          return (
+                            <div
+                              className={"term-row term-sub " + cst}
+                              key={c.name}
+                            >
+                              <button
+                                className="term-open"
+                                onClick={() =>
+                                  go(
+                                    c.chatReady
+                                      ? chatLink(c.name)
+                                      : link(c.name),
+                                  )
+                                }
+                              >
+                                <span className="term-line">
+                                  <i
+                                    className={"dot " + cst}
+                                    role="img"
+                                    aria-label={t.sessionStates[cst]}
+                                  />
+                                  <strong>{c.name}</strong>
+                                  {c.app && APP_NAME[c.app] && (
+                                    <span className={"chat-badge " + c.app}>
+                                      {APP_NAME[c.app]}
+                                    </span>
+                                  )}
+                                  <time>{ago(c.lastAt || c.activity)}</time>
+                                </span>
+                                {csub && (
+                                  <span
+                                    className={
+                                      "term-preview" +
+                                      (c.preview ? "" : " path")
+                                    }
+                                  >
+                                    {c.previewRole === "user" && c.preview && (
+                                      <em>{t.previewMe}</em>
+                                    )}
+                                    {csub}
+                                  </span>
+                                )}
+                              </button>
+                              <button
+                                className="icon-button term-alt"
+                                aria-label={t.openInTerminal(c.name)}
+                                onClick={() => go(link(c.name))}
+                              >
+                                <SquareTerminal size={17} />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
       <Uploads ago={ago} />
     </>
@@ -233,7 +550,16 @@ function TermView({ name }: { name: string }) {
     openCopyRef = useRef<(row: string | null) => void>(() => {});
   const [state, setState] = useState<State>("connecting"),
     [note, setNote] = useState(""),
-    [shot, setShot] = useState<Shot | null>(null);
+    [shot, setShot] = useState<Shot | null>(null),
+    [chatReady, setChatReady] = useState(false);
+  // 알림으로 바로 들어와도 채팅으로 바꿀 수 있게, 이 세션이 채팅 가능한지 한 번 본다.
+  useEffect(() => {
+    api("/term/sessions").then(
+      (l: Session[]) =>
+        setChatReady(!!l.find((s) => s.name === name)?.chatReady),
+      () => {},
+    );
+  }, [name]);
   const fileIn = useRef<HTMLInputElement>(null);
   const send = (d: string) => {
     const ws = wsRef.current;
@@ -570,6 +896,12 @@ function TermView({ name }: { name: string }) {
             onClick={() => connectRef.current()}
           >
             <RotateCw size={18} />
+          </button>
+        )}
+        {chatReady && (
+          <button className="term-switch" onClick={() => go(chatLink(name))}>
+            <MessageCircle size={15} />
+            {t.switchToChat}
           </button>
         )}
       </header>

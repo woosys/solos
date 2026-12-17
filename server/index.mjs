@@ -17,11 +17,13 @@ import { port } from "./config.mjs";
 import { applicationsEnabled, readApplications } from "./applications.mjs";
 import { originError, ownerError } from "./auth.mjs";
 import {
-  attachTerminal,
-  capture,
-  createSession,
-  listSessions,
-} from "./term.mjs";
+  chatMessages,
+  interruptChat,
+  listChatSessions,
+  sendChat,
+} from "./chat.mjs";
+import { systemStatus } from "./sysinfo.mjs";
+import { attachTerminal, capture, createSession } from "./term.mjs";
 import {
   deleteUpload,
   listUploads,
@@ -559,15 +561,33 @@ app.delete("/api/uploads/:name", (req, res) => {
   deleteUpload(req.params.name);
   res.json({ ok: true });
 });
-// 터미널 (WebSocket은 attachTerminal)
+// 터미널 (WebSocket은 attachTerminal) · 채팅
 app.get("/api/term/sessions", async (req, res) =>
-  res.json(await listSessions()),
+  res.json(await listChatSessions()),
 );
+app.get("/api/term/system", async (req, res) => res.json(await systemStatus()));
 app.post("/api/term/sessions", async (req, res) =>
   res.status(201).json(await createSession(req.body?.name)),
 );
 app.get("/api/term/capture", async (req, res) =>
   res.json(await capture(String(req.query.session || ""))),
+);
+// 채팅 보내기·중단은 터미널과 같은 보안: 같은 출처(Origin 필수)에서만 받는다.
+const chatGuard = (req, res, next) => {
+  const bad = originError(req, true);
+  if (bad) return res.status(403).json({ error: bad });
+  next();
+};
+app.get("/api/chat/:session/messages", async (req, res) =>
+  res.json(await chatMessages(req.params.session, req.query)),
+);
+app.post("/api/chat/:session/send", chatGuard, async (req, res) =>
+  res.json(
+    await sendChat(req.params.session, req.body?.text, req.body?.immediate),
+  ),
+);
+app.post("/api/chat/:session/interrupt", chatGuard, async (req, res) =>
+  res.json(await interruptChat(req.params.session)),
 );
 app.get("/api/gcal", (req, res) => res.json(gcalStatus()));
 app.get("/api/gcal/auth", (req, res) => res.json({ url: authUrl() }));

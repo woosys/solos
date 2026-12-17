@@ -20,9 +20,12 @@ import { api, dateKey, isOpen, isOverdue, occursOn } from "./lib";
 import { AreaPage } from "./pages/AreaPage";
 import { CalendarPage } from "./pages/CalendarPage";
 import { InboxPage } from "./pages/Inbox";
-// 터미널(xterm)은 커서 처음 열 때만 불러온다.
+// 터미널(xterm)과 채팅은 처음 열 때만 불러온다.
 const TermPage = lazy(() =>
   import("./pages/Term").then((m) => ({ default: m.TermPage })),
+);
+const ChatPage = lazy(() =>
+  import("./pages/Chat").then((m) => ({ default: m.ChatPage })),
 );
 import {
   AreasIndex,
@@ -121,6 +124,7 @@ export default function App() {
     );
   const [page, param] = path.split("/").filter(Boolean);
   const termName = page === "term" && param ? decoded(param) : undefined;
+  const chatName = page === "chat" && param ? decoded(param) : undefined;
   const go = (r: string) => {
     location.hash = r;
   };
@@ -201,6 +205,16 @@ export default function App() {
         <TermPage name={termName} />
       </Suspense>
     ),
+    chat: () =>
+      chatName ? (
+        <Suspense fallback={<Loader2 className="spin" size={22} />}>
+          <ChatPage name={chatName} key={chatName} />
+        </Suspense>
+      ) : (
+        <Suspense fallback={<Loader2 className="spin" size={22} />}>
+          <TermPage />
+        </Suspense>
+      ),
     area: () => <AreaPage id={param || "none"} />,
     areas: () => <AreasIndex />,
     watch: () => <WatchPage />,
@@ -228,7 +242,7 @@ export default function App() {
   );
   return (
     <AppContext.Provider value={ctx}>
-      <div className={"shell" + (termName ? " term-mode" : "")}>
+      <div className={"shell" + (termName || chatName ? " term-mode" : "")}>
         <aside className="sidebar">
           <a className="brand" href="#/today">
             <img src="/icon.svg" alt="" />
@@ -266,6 +280,8 @@ export default function App() {
                 <SquareTerminal size={17} />
                 {t.terminal}
               </>,
+              undefined,
+              path.startsWith("/term") || path.startsWith("/chat"),
             )}
             <span className="nav-heading">{t.categories}</span>
             {data.areas.map((a) =>
@@ -354,7 +370,7 @@ export default function App() {
           {tab("/today", <House size={21} />, t.today)}
           {tab("/calendar", <CalendarDays size={21} />, t.calendar)}
           {tab("/inbox", <Inbox size={21} />, t.inbox, [], data.unread)}
-          {tab("/term", <SquareTerminal size={21} />, t.terminal)}
+          {tab("/term", <SquareTerminal size={21} />, t.terminal, ["/chat"])}
           {tab("/areas", <LayoutGrid size={21} />, t.areasShort, ["/area/"])}
           {tab("/watch", <Eye size={21} />, t.watch)}
           {tab("/more", <MoreHorizontal size={21} />, t.more, [
